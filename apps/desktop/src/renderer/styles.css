@@ -347,6 +347,13 @@ body.prompt-window #root { height: auto; }
 
 .attachments-note { margin: 10px; }
 
+/* compare two versions */
+.compare-list { list-style: none; margin: 6px 0; padding: 0; max-height: 50vh; overflow: auto; }
+.compare-list li { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.compare-diff { margin: 6px 0 0; font-size: 13px; line-height: 1.6; }
+.diff-added { background: rgba(31, 140, 70, 0.18); color: var(--text); border-radius: 3px; }
+.diff-removed { background: rgba(184, 58, 50, 0.16); text-decoration: line-through; border-radius: 3px; }
+
 /* page labels dialog */
 .labels-table { border-collapse: collapse; margin: 6px 0 10px; }
 .labels-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 2px 8px 4px 0; }

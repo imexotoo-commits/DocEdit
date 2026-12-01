@@ -244,6 +244,7 @@ function buildMenu() {
         { label: 'Headers, Footers and Watermark…', click: send('furniture') },
         { label: 'Page Labels…', click: send('page-labels') },
         { label: 'Make Searchable (Recognise Text)…', click: send('ocr') },
+        { label: 'Compare with Another Version…', click: send('compare') },
         { label: 'Remove Hidden Information…', click: send('sanitize') },
         { label: 'Password Protection…', click: send('protect') },
         { label: 'Sign with Certificate…', click: send('cert-sign') },
@@ -326,7 +327,8 @@ function registerIpc() {
       properties: multi ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [{ name: 'PDF documents', extensions: ['pdf'] }, { name: 'All files', extensions: ['*'] }],
     };
-    const res = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    const testOpen = !app.isPackaged ? process.env.DOCEDIT_TEST_OPEN : undefined; // test hook, unpackaged only
+    const res = testOpen ? { canceled: false, filePaths: [testOpen] } : win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (res.canceled || res.filePaths.length === 0) return null;
     return Promise.all(res.filePaths.map(async (p) => remember(await readPdfFile(p))));
   });
