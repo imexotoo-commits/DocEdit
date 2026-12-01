@@ -26,3 +26,6 @@ html.ios .grid3 { grid-template-columns: 1fr 1fr; }
 }
 html.ios .sidebar .tabs { overflow-x: auto; flex-wrap: nowrap; }
 html.ios .sidebar .tabs button { flex: none; padding: 0 10px; white-space: nowrap; }
+
+/* fields on the page must keep the size of the field, not of a touch button */
+html.ios .form-widget { min-height: 0 !important; min-width: 0 !important; }

@@ -17,6 +17,7 @@ import { FurnitureDialog, PropertiesDialog, type Meta } from './ContentDialogs.j
 import { ChangesPanel } from './ChangesPanel.js';
 import { BookmarksEditor } from './BookmarksEditor.js';
 import { FormsPanel, loadForm, type FormInfo } from './FormsPanel.js';
+import { FormLayer } from './FormLayer.js';
 import { EditLayer, DRAW_TOOLS, type Drawn, type Tool } from './EditLayer.js';
 import { SignatureDialog, TextPrompt, type ChosenSignature } from './SignatureDialog.js';
 import { fromScreenPoint, fromScreenRect, textUnder } from './textGeometry.js';
@@ -56,13 +57,14 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).rep
 type RibbonTab = 'comment' | 'pages' | 'protect' | 'document';
 /** The tools each tab holds (a tool can be on two tabs: Text is on Comment and in Fill & sign). */
 const TAB_TOOLS: Record<RibbonTab, Tool[]> = {
-  comment: ['highlight', 'underline', 'strikeout', 'note', 'freetext', 'square', 'circle', 'ink', 'link'],
+  comment: ['highlight', 'underline', 'strikeout', 'note', 'freetext', 'square', 'circle', 'ink', 'pen', 'link'],
   pages: [],
-  protect: ['signature', 'initials', 'freetext', 'check', 'cross', 'dot', 'box', 'line', 'redact'],
+  protect: ['signature', 'initials', 'freetext', 'pen', 'check', 'cross', 'dot', 'box', 'line', 'redact'],
   document: [],
 };
 const TAB_OF_TOOL = (t: Tool): RibbonTab => (TAB_TOOLS.protect.includes(t) && !TAB_TOOLS.comment.includes(t) ? 'protect' : 'comment');
 const MARK_BUTTONS: Array<[Tool, IconName, string]> = [
+  ['pen', 'pen', 'Pen: write by hand with a pen, finger or mouse'],
   ['freetext', 'text', 'Text: drag or click to add text'], ['cross', 'cross', 'Cross mark: click to place, drag to size'], ['check', 'check', 'Tick: click to place, drag to size'],
   ['dot', 'dot', 'Dot: click to place, drag to size'], ['box', 'box', 'Box: click to place, drag to size'], ['line', 'line', 'Line: drag from start to end'],
 ];
@@ -77,6 +79,7 @@ const COMMENT_TOOLS: Array<[Tool, IconName, string, string]> = [
   ['square', 'rect', 'Rectangle', 'Drag to draw a rectangle'],
   ['circle', 'ellipse', 'Ellipse', 'Drag to draw an ellipse'],
   ['ink', 'draw', 'Draw', 'Draw freehand'],
+  ['pen', 'pen', 'Pen', 'Write on the page with a pen, finger or mouse (black ink)'],
   ['link', 'link', 'Link', 'Drag over an area to make it a link'],
 ];
 
@@ -570,8 +573,8 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   const author = 'Oakqueill user';
   const edits = editor?.history.present.edits ?? [];
 
-  function updateEdits(fn: (list: PendingEdit[]) => PendingEdit[]) {
-    setEditor((ed) => ed && commitState(ed, { ...ed.history.present, edits: fn(ed.history.present.edits) }));
+  function updateEdits(fn: (list: PendingEdit[]) => PendingEdit[], merge?: string) {
+    setEditor((ed) => ed && commitState(ed, { ...ed.history.present, edits: fn(ed.history.present.edits) }, merge));
   }
 
   /** Rectangles (user space, grouped by page) under the current text selection in the viewer. */
@@ -768,6 +771,8 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
       setPrompt({ title: 'Text box', label: 'Text', multiline: true, onOk: (v) => { if (!v.trim()) return 'Type some text.'; add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'freetext', rect: d.rect, text: v.trim(), size: 12 } }); return null; } });
     } else if (d.tool === 'square' || d.tool === 'circle') {
       add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: d.tool, rect: d.rect, width: 2 } });
+    } else if (d.tool === 'pen') {
+      addEdits([{ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'ink', paths: [d.path], width: 1.4, color: [0.06, 0.06, 0.08] } }]);
     } else if (d.tool === 'ink') {
       add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'ink', paths: [d.path], width: 2 } });
     } else if (d.tool === 'link') {
@@ -827,13 +832,13 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   }, [loaded]);
   const pendingValues = useMemo(() => fillValues(edits), [edits]);
 
-  function setFieldValue(name: string, value: string | boolean | string[]) {
+  function setFieldValue(name: string, value: string | boolean | string[], merge?: string) {
     updateEdits((list) => {
       const i = list.findIndex((e) => e.type === 'fill');
       if (i < 0) return [...list, { id: newId(), type: 'fill', values: { [name]: value } }];
       const e = list[i] as Extract<PendingEdit, { type: 'fill' }>;
       return list.map((x, k) => (k === i ? { ...e, values: { ...e.values, [name]: value } } : x));
-    });
+    }, merge);
   }
 
   function revealField(name: string) {
@@ -1324,13 +1329,16 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
             />}
           </aside>
           <Viewer ref={viewer} pages={pages} loaded={loaded} scale={zoom.scale} onCurrentPage={setCurrent} onResize={refit} highlights={highlights} onLink={tool === 'select' ? onLink : undefined}
-            overlay={({ item, view, rotation, scale, width, height }) => (
+            overlay={({ item, view, rotation, scale, width, height }) => (<>
               <EditLayer pageId={item.id} view={view} rotation={rotation} scale={scale} width={width} height={height}
                 edits={edits.filter((e) => 'pageId' in e && e.pageId === item.id)} tool={tool}
-                fieldMarks={item.kind === 'page' && item.source === 0 && form ? form.fields.filter((f) => f.page === item.page && f.name in pendingValues).map((f) => ({ name: f.name, rect: { x: f.rect[0], y: f.rect[1], width: f.rect[2] - f.rect[0], height: f.rect[3] - f.rect[1] }, value: pendingValues[f.name]! })) : undefined}
+                fieldMarks={tool !== 'select' && item.kind === 'page' && item.source === 0 && form ? form.fields.filter((f) => f.page === item.page && f.name in pendingValues).map((f) => ({ name: f.name, rect: { x: f.rect[0], y: f.rect[1], width: f.rect[2] - f.rect[0], height: f.rect[3] - f.rect[1] }, value: pendingValues[f.name]! })) : undefined}
                 onFieldClick={(name) => { setTab('forms'); requestAnimationFrame(() => (document.querySelector(`[data-field="${CSS.escape(name)}"] input, [data-field="${CSS.escape(name)}"] select, [data-field="${CSS.escape(name)}"] textarea`) as HTMLElement | null)?.focus()); }}
                 selectedEdit={selectedEdit} onSelectEdit={setSelectedEdit} onDrawn={(d) => drawn(item.id, d)} />
-            )} />
+              {tool === 'select' && item.kind === 'page' && item.source === 0 && form && (
+                <FormLayer fields={form.fields} page={item.page} view={view} rotation={rotation} scale={scale} pending={pendingValues} onChange={setFieldValue} />
+              )}
+            </>)} />
         </main>
       ) : (
         <main className="empty">

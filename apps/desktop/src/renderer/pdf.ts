@@ -68,14 +68,15 @@ export async function loadSource(bytes: Uint8Array, name: string, password?: str
     pages.push({ width: vp.width, height: vp.height, rotate: page.rotate, view: [...page.view] });
   }
   const labels = await doc.getPageLabels().catch(() => null);
-  const [outline, fields] = await Promise.all([doc.getOutline().catch(() => null), doc.getFieldObjects().catch(() => null)]);
-  const allFields = fields ? Object.values(fields).flat() as Array<{ type?: string }> : [];
+  const [outline, metadata] = await Promise.all([doc.getOutline().catch(() => null), doc.getMetadata().catch(() => null)]);
+  const info = (metadata?.info ?? {}) as { IsAcroFormPresent?: boolean };
   return {
     doc, pages, labels,
     notes: {
       outline: !!outline && outline.length > 0,
-      formFields: allFields.length > 0,
-      signatures: hasDigitalSignature(bytes) || allFields.some((f) => f.type === 'signature'),
+      // pdf.js 6's getFieldObjects() returns nothing for ordinary forms: the document's own flag says whether there is one
+      formFields: !!info.IsAcroFormPresent,
+      signatures: hasDigitalSignature(bytes),
     },
   };
 }
