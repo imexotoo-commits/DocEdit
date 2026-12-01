@@ -7,6 +7,8 @@ const P: Record<string, string> = {
   undo: 'M9 14 4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
   redo: 'm15 14 5-5-5-5 M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
   minus: 'M6 12h12',
+  compare: 'M3 4h7v16H3z M14 4h7v16h-7z M5.5 9h2 M16.5 9h2 M5.5 13h2 M16.5 13h2',
+  list: 'M4 5h16v6H4z M15 7.5l1.5 1.5 1.5-1.5 M4 15h12 M4 19h8',
   plus: 'M12 6v12 M6 12h12',
   fitWidth: 'M3 5v14 M21 5v14 M7 12h10 M10 9l-3 3 3 3 M14 9l3 3-3 3',
   fitPage: 'M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M12 7v10 M9.5 9.5 12 7l2.5 2.5 M9.5 14.5 12 17l2.5-2.5',

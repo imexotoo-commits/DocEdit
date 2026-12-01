@@ -65,7 +65,7 @@ const TAB_TOOLS: Record<RibbonTab, Tool[]> = {
   comment: ['highlight', 'underline', 'strikeout', 'note', 'freetext', 'square', 'circle', 'stamp', 'ink', 'pen', 'link'],
   pages: [],
   protect: ['signature', 'initials', 'freetext', 'pen', 'check', 'cross', 'dot', 'box', 'line', 'redact'],
-  document: [],
+  document: ['field-text', 'field-check', 'field-choice'],
 };
 const TAB_OF_TOOL = (t: Tool): RibbonTab => (TAB_TOOLS.protect.includes(t) && !TAB_TOOLS.comment.includes(t) ? 'protect' : 'comment');
 const MARK_BUTTONS: Array<[Tool, IconName, string]> = [
@@ -788,6 +788,23 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
       setPrompt({ title: 'Note', label: 'Note text', multiline: true, onOk: (v) => { if (!v.trim()) return 'Type a note.'; add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'note', at: d.at, text: v.trim() } }); return null; } });
     } else if (d.tool === 'freetext') {
       setPrompt({ title: 'Text box', label: 'Text', multiline: true, onOk: (v) => { if (!v.trim()) return 'Type some text.'; add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'freetext', rect: d.rect, text: v.trim(), size: 12 } }); return null; } });
+    } else if (d.tool === 'field-text' || d.tool === 'field-check' || d.tool === 'field-choice') {
+      const kind = d.tool === 'field-check' ? 'checkbox' : d.tool === 'field-choice' ? 'dropdown' : 'text';
+      // a click places a standard size; a tick box is square
+      const rect = d.rect.width < 8 || d.rect.height < 6 ? { x: d.rect.x, y: d.rect.y - (kind === 'checkbox' ? 14 : 20), width: kind === 'checkbox' ? 14 : 160, height: kind === 'checkbox' ? 14 : 20 } : kind === 'checkbox' ? { ...d.rect, width: Math.min(d.rect.width, d.rect.height), height: Math.min(d.rect.width, d.rect.height) } : d.rect;
+      const taken = new Set([...(form?.fields.map((f) => f.name) ?? []), ...edits.flatMap((e) => (e.type === 'add-field' ? [e.field.name] : []))]);
+      const base = kind === 'checkbox' ? 'Check' : kind === 'dropdown' ? 'Choice' : 'Text';
+      let n = 1; while (taken.has(`${base}${n}`)) n++;
+      const put = (name: string, options?: string[]) => add({ id: newId(), type: 'add-field', pageId, rect, field: { kind, name, options, multiline: kind === 'text' && rect.height > 36 } });
+      setPrompt({ title: kind === 'checkbox' ? 'New tick box' : kind === 'dropdown' ? 'New drop-down' : 'New text field', label: 'Field name', initial: `${base}${n}`, hint: 'The name other programs and exported form data use for this field.', onOk: (v) => {
+        const name = v.trim();
+        if (!name) return 'Type a name.';
+        if (/[.]/.test(name)) return 'A field name cannot contain a full stop.';
+        if (taken.has(name)) return 'Another field already has this name.';
+        if (kind !== 'dropdown') { put(name); return null; }
+        setTimeout(() => setPrompt({ title: 'Drop-down choices', label: 'Choices, separated by commas', initial: 'Yes, No', onOk: (o) => { const opts = o.split(',').map((x) => x.trim()).filter(Boolean); if (!opts.length) return 'Type at least one choice.'; put(name, opts); return null; } }), 0);
+        return null;
+      } });
     } else if (d.tool === 'stamp') {
       const rect = d.rect.width < 30 || d.rect.height < 12 ? { x: d.rect.x, y: d.rect.y - 40, width: 160, height: 40 } : d.rect; // a click: a standard size
       setPrompt({ title: 'Stamp', label: 'Stamp text', initial: 'APPROVED', hint: 'For example APPROVED, DRAFT, CONFIDENTIAL, FINAL, NOT APPROVED, or your own word.', onOk: (v) => {
@@ -1453,8 +1470,13 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
               <ToolButton icon="info" label="Properties" title="Title, author, subject, keywords" onClick={() => setOrganizing('properties')} />
               <ToolButton icon="headerFooter" label="Header/Footer" title="Headers, footers, page numbers, Bates numbers, watermark" onClick={() => setOrganizing('furniture')} />
               <ToolButton icon="info" label="Page labels" title="Page numbering shown in readers: i, ii, iii… then 1, 2, 3, prefixes" onClick={() => setOrganizing('labels')} />
-              <ToolButton icon="pages" label="Compare" title="Compare with another version of this document" onClick={() => setOrganizing('compare')} />
-              <ToolButton icon="search" label="Make searchable" title="Recognise the text of scanned pages (OCR) so it can be searched and copied" onClick={() => setOrganizing('ocr')} />
+              <ToolButton icon="compare" label="Compare" title="Compare with another version of this document" onClick={() => setOrganizing('compare')} />
+              <ToolButton icon="find" label="Make searchable" title="Recognise the text of scanned pages (OCR) so it can be searched and copied" onClick={() => setOrganizing('ocr')} />
+            </div>
+            <div className="group" aria-label="Form fields">
+              <ToolButton icon="textBox" label="Text field" title="Drag to add a fillable text field" pressed={tool === 'field-text'} onClick={() => chooseTool('field-text')} />
+              <ToolButton icon="check" label="Tick box" title="Click or drag to add a tick box" pressed={tool === 'field-check'} onClick={() => chooseTool('field-check')} />
+              <ToolButton icon="list" label="Drop-down" title="Drag to add a drop-down list of choices" pressed={tool === 'field-choice'} onClick={() => chooseTool('field-choice')} />
             </div>
             <div className="group">
               <ToolButton icon="export" label="Export" title="Save as Word, text or images" onClick={() => setExporting(true)} />

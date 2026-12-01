@@ -347,6 +347,10 @@ body.prompt-window #root { height: auto; }
 
 .attachments-note { margin: 10px; }
 
+/* new form fields, before saving */
+.edit-layer .new-field { fill: rgba(31, 107, 74, 0.08); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.edit-layer .new-field-name { fill: var(--accent); font: 600 11px system-ui, sans-serif; }
+
 /* compare two versions */
 .compare-list { list-style: none; margin: 6px 0; padding: 0; max-height: 50vh; overflow: auto; }
 .compare-list li { padding: 6px 0; border-bottom: 1px solid var(--border); }

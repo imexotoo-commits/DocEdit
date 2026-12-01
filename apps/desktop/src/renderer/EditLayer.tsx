@@ -3,19 +3,19 @@ import type { AnnotationSpec, MarkSpec } from '@docedit/core';
 import type { PendingEdit, Rect } from './edits.js';
 import { fromScreenPoint, fromScreenRect, toScreenPoint, toScreenRect } from './textGeometry.js';
 
-export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'stamp' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | MarkTool;
+export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'stamp' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | 'field-text' | 'field-check' | 'field-choice' | MarkTool;
 
 /** Fill-and-sign marks: a click places one at a standard size, a drag sizes it (a line goes where it is dragged). */
 export type MarkTool = 'check' | 'cross' | 'dot' | 'box' | 'line';
 const MARK_TOOLS: Tool[] = ['check', 'cross', 'dot', 'box'];
 
 /** Tools that draw on the page with the pointer (the text-markup tools work on selected text instead). */
-export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'stamp', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
+export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'stamp', 'field-text', 'field-check', 'field-choice', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
 
 /** What the user drew, in the page's user space. */
 export type Drawn =
   | { tool: 'note'; at: { x: number; y: number } }
-  | { tool: 'freetext' | 'square' | 'circle' | 'stamp' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
+  | { tool: 'freetext' | 'square' | 'circle' | 'stamp' | 'field-text' | 'field-check' | 'field-choice' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
   | { tool: 'line'; from: { x: number; y: number }; to: { x: number; y: number } }
   | { tool: 'ink' | 'pen'; path: Array<{ x: number; y: number }> };
 
@@ -131,6 +131,15 @@ export function EditLayer({ pageId, view, rotation, scale, width, height, edits,
           );
         }
         if (e.type === 'mark') return <g key={e.id} {...common}>{drawMark(e.mark, S, P, scale)}</g>;
+        if (e.type === 'add-field') {
+          const r = S(e.rect);
+          return (
+            <g key={e.id} {...common}>
+              <rect x={r.x} y={r.y} width={r.width} height={r.height} className="new-field" />
+              <text x={r.x + 3} y={r.y + Math.min(r.height - 3, 12)} className="new-field-name">{e.field.kind === 'checkbox' ? '☐' : e.field.kind === 'dropdown' ? '▾ ' : ''}{e.field.name}</text>
+            </g>
+          );
+        }
         if (e.type === 'redact') {
           const r = S(e.rect);
           return <rect key={e.id} {...common} x={r.x} y={r.y} width={r.width} height={r.height} className={`${common.className} redact-mark`}><title>{`Pending redaction${e.text ? `: ${e.text}` : ''}`}</title></rect>;

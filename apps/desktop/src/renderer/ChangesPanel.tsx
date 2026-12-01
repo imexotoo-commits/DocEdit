@@ -70,6 +70,7 @@ function describe(e: PendingEdit): { kind: string; text?: string } {
     case 'metadata': return { kind: 'Properties', text: Object.entries(e.meta).filter(([, v]) => v !== undefined).map(([k]) => k).join(', ') };
     case 'fill': return { kind: 'Form values', text: `${Object.keys(e.values).length} field${Object.keys(e.values).length === 1 ? '' : 's'}` };
     case 'watermark': return { kind: 'Watermark', text: e.text };
+    case 'add-field': return { kind: e.field.kind === 'checkbox' ? 'New tick box' : e.field.kind === 'dropdown' ? 'New drop-down' : 'New text field', text: e.field.name };
     case 'add-attachment': return { kind: 'Attach file', text: e.name };
     case 'remove-attachment': return { kind: 'Remove attached file', text: e.name };
     case 'text-layer': return { kind: 'Searchable text (OCR)', text: `${e.words.length} word${e.words.length === 1 ? '' : 's'}: ${e.words.slice(0, 6).map((w) => w.text).join(' ')}${e.words.length > 6 ? '…' : ''}` };

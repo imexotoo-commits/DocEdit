@@ -3,7 +3,7 @@
  * numbers only when saving, so they follow pages through reorders and vanish with deleted pages.
  * Everything here is plain JSON (images as base64) so it can go into undo history and crash recovery.
  */
-import type { AnnotationMatch, AnnotationSpec, Corner, DocEdit, OutlineEntry, MarkSpec, OcrTextWord, PageLabelStyle } from '@docedit/core';
+import type { AnnotationMatch, AnnotationSpec, Corner, DocEdit, NewFieldSpec, OutlineEntry, MarkSpec, OcrTextWord, PageLabelStyle } from '@docedit/core';
 import type { PageItem } from './model.js';
 
 export type PageScope = 'all' | string[];
@@ -14,6 +14,8 @@ export type PendingEdit =
   | { id: string; type: 'fill'; values: Record<string, string | boolean | string[]> }
   | { id: string; type: 'watermark'; pages: PageScope; text: string; size?: number; opacity?: number; angle?: number; color?: [number, number, number] }
   | { id: string; type: 'image-watermark'; pages: PageScope; image: Base64Image; scale?: number; opacity?: number; angle?: number }
+  /** a new form field, added when saving */
+  | { id: string; type: 'add-field'; pageId: string; rect: Rect; field: NewFieldSpec }
   /** a file to attach when saving (base64, so it can go into undo history) */
   | { id: string; type: 'add-attachment'; name: string; base64: string; size: number; mimeType?: string; description?: string }
   /** an attached file to remove when saving */
@@ -71,6 +73,7 @@ export function resolveEdits(pages: PageItem[], edits: PendingEdit[], outline: O
       case 'furniture': { const p = scope(e.pages); if (p.length) out.push({ type: 'furniture', pages: p, items: e.items, size: e.size, margin: e.margin, startPage: e.startPage, bates: e.bates }); break; }
       case 'image-watermark': { const p = scope(e.pages); if (p.length) out.push({ type: 'image-watermark', pages: p, image: { bytes: b64ToBytes(e.image.base64), format: e.image.format }, scale: e.scale, opacity: e.opacity, angle: e.angle }); break; }
       case 'page-labels': out.push({ type: 'page-labels', ranges: resolveLabels(e.ranges, index) }); break;
+      case 'add-field': { const i = index.get(e.pageId); if (i !== undefined) out.push({ type: 'add-field', page: i, rect: e.rect, field: e.field }); break; }
       case 'add-attachment': out.push({ type: 'add-attachment', name: e.name, bytes: b64ToBytes(e.base64), mimeType: e.mimeType, description: e.description }); break;
       case 'remove-attachment': out.push({ type: 'remove-attachment', name: e.name }); break;
       case 'text-layer': { const i = index.get(e.pageId); if (i !== undefined) out.push({ type: 'text-layer', page: i, words: e.words }); break; }

@@ -50,6 +50,9 @@ export interface OutlineEntry { title: string; /** 0-based page index */ page: n
  */
 export interface AnnotationMatch { subtype: string; rect: [number, number, number, number] }
 
+/** A form field to add: a text box (one line or several), a tick box, or a drop-down list of choices. */
+export interface NewFieldSpec { kind: 'text' | 'checkbox' | 'dropdown'; name: string; options?: string[]; multiline?: boolean }
+
 /** A recognised word for a searchable text layer: its box in user space, and the direction its text runs (0, 90, 180, 270). */
 export interface OcrTextWord { text: string; rect: Rect; angle: 0 | 90 | 180 | 270 }
 
@@ -72,6 +75,8 @@ export type DocEdit =
   | { type: 'image'; page: number; rect: Rect; image: ImageBytes; opacity?: number }
   /** an image centred on each page as displayed: `scale` is its width as a fraction of the page width (default 0.5) */
   | { type: 'image-watermark'; pages: number[]; image: ImageBytes; scale?: number; opacity?: number; angle?: number }
+  /** add a fillable form field on a page (a name already used gets a number) */
+  | { type: 'add-field'; page: number; rect: Rect; field: NewFieldSpec }
   /** attach a file to the document (an attachment of the same name is replaced) */
   | { type: 'add-attachment'; name: string; bytes: Uint8Array; description?: string; mimeType?: string }
   /** remove an attached file by name */
@@ -112,6 +117,7 @@ export async function applyEdits(pdf: Pdf, edits: DocEdit[], opts: ApplyEditsOpt
       case 'page-labels': writePageLabels(doc, e.ranges, n); break;
       case 'text-layer': await textLayer(page(e.page), e.words, fonts); break;
       case 'add-attachment': await addAttachment(doc, e); break;
+      case 'add-field': addField(doc, page(e.page), e.rect, e.field); break;
       case 'remove-attachment': removeAttachment(doc, e.name); break;
       case 'remove-annotation': removeAnnotation(doc, page(e.page), e.match); break;
       case 'update-annotation': updateAnnotation(doc, page(e.page), e, n); break;
@@ -316,6 +322,30 @@ async function textLayer(page: PDFPage, words: OcrTextWord[], fonts: FontCache) 
   }
   ops.push(endText(), popGraphicsState());
   page.pushOperators(...ops);
+}
+
+/** Adds a form field with its widget on the page, turned with the page so it reads upright. Returns the name used. */
+function addField(doc: PDFDocument, page: PDFPage, rect: Rect, f: NewFieldSpec): string {
+  if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 4 || rect.height < 4) throw new DocEditError('A form field needs a box of at least 4 points.', 'BAD_FIELD');
+  const form = doc.getForm();
+  const base = f.name.replace(/[.\u0000-\u001f]/g, '_').trim().slice(0, 100) || (f.kind === 'checkbox' ? 'Check' : f.kind === 'dropdown' ? 'Choice' : 'Text');
+  let name = base;
+  for (let n = 2; form.getFieldMaybe(name); n++) name = `${base} ${n}`;
+  const place = { x: rect.x, y: rect.y, width: rect.width, height: rect.height, rotate: degrees(displayFrame(page).rotation) };
+  if (f.kind === 'text') {
+    const t = form.createTextField(name);
+    if (f.multiline) t.enableMultiline();
+    t.addToPage(page, place);
+  } else if (f.kind === 'checkbox') {
+    form.createCheckBox(name).addToPage(page, place);
+  } else {
+    const options = (f.options ?? []).map((o) => o.trim()).filter(Boolean).slice(0, 500);
+    if (!options.length) throw new DocEditError('A drop-down list needs at least one choice.', 'BAD_FIELD');
+    const d = form.createDropdown(name);
+    d.addOptions(options);
+    d.addToPage(page, place);
+  }
+  return name;
 }
 
 /** The annotation on this page with that type and rectangle (to within half a point), and where it is in /Annots. */

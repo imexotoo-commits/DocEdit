@@ -38,11 +38,11 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | Links (add/edit) | ✅ | P0 | Add links to a page or a web/mail address; pending links can be removed. Links already in a file are listed under Changes › In this file, where their web/mail address or target page can be changed, or the link deleted. |
 | Compress / optimise | 🟡 | P1 | object streams on save; image downsampling ⬜ |
 | Document properties (title, author, keywords) | ✅ | P0 | Properties dialog showing exactly what will be saved. |
-| Attachments, layers | ⬜ | P2 | |
+| Attachments, layers | 🟡 | P2 | Attachments: the Files tab lists attached files (size, description), saves a copy (never opens or runs them), attaches new files and removes them; attached files come through page changes. Layers ⬜. |
 
 ## Review and annotate
-| Highlight, underline, strike-through, sticky note, free text, ink/draw, shapes, stamps | ✅ | P0 | Standard annotation dictionaries with appearance streams, verified by reading back with pdf.js and rendering. Created annotations can be selected, edited and deleted before saving; annotations already in a file are listed under Changes › In this file, where a comment can be changed or the annotation deleted (a text box's words are part of its drawing, so it is deleted and re-added instead). Rubber stamps ⬜. |
-| Comments list, reply threads | 🟡 | P1 | Changes tab lists every pending edit; replies ⬜. |
+| Highlight, underline, strike-through, sticky note, free text, ink/draw, shapes, stamps | ✅ | P0 | Standard annotation dictionaries with appearance streams, verified by reading back with pdf.js and rendering. Created annotations can be selected, edited and deleted before saving; annotations already in a file are listed under Changes › In this file, where a comment can be changed or the annotation deleted (a text box's words are part of its drawing, so it is deleted and re-added instead). Rubber stamps: the Stamp tool places APPROVED, DRAFT, CONFIDENTIAL (standard stamp names) or your own word. |
+| Comments list, reply threads | ✅ | P1 | Changes tab lists every pending edit, and the file's own comments and links under "In this file", where a comment can be replied to (a reply linked with /IRT, shown in that thread by other readers), changed or deleted. |
 | Measure / callouts | ⬜ | P2 | |
 
 ## Forms
@@ -50,7 +50,7 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | Handwriting with a pen, finger or mouse | ✅ | P1 | Pen tool (Comment tab and Sign & Protect): fine black ink for writing and signing on any page, including forms that have no fields. Dots are kept and a second touch does not break a line. Each stroke is an ink annotation (Undo removes one stroke). Pressure-sensitive line width ⬜. |
 | Detect and fill form fields (text, checkbox, radio, dropdown, list) | ✅ | P0 | Form tab in reading order, values shown over the fields, kept editable when the page layout is unchanged; XFA reported as unsupported. |
 | Flatten form | ✅ | P0 | `flattenForm`; app: Save flattened copy. |
-| Create form fields (designer) | ⬜ | P1 | |
+| Create form fields (designer) | ✅ | P1 | Document tab: Text field (one line, or several when the box is tall), Tick box and Drop-down (with its choices): drag a box, name the field. Names already used are refused; fields turn with rotated pages and fill, export and flatten like any other. Radio buttons, list boxes and signature fields ⬜. |
 | JavaScript in forms | ⬜ | never (security) | Do not execute PDF JavaScript. |
 | Export/import form data (XFDF/JSON/CSV) | ✅ | P2 | Form panel: export the current values (pending changes included) as JSON, CSV or XFDF; import any of the three as one undoable change. Names that match no field and values outside a field's choices are reported. FDF ⬜. |
 
@@ -66,7 +66,7 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | **Redact** (permanently remove text/images/areas) | ✅ | P0 | App: mark by drawing, selected text, search or personal-data patterns; review; apply into a verified new copy, or (Settings) into the open document as an unsaved change that cannot be undone (fails closed either way). Strategy B (keep unmarked text on redacted pages) ⬜. See `docs/REDACTION.md`. |
 | Remove hidden data (metadata, comments, attachments, scripts) before sharing | ✅ | P0 | `inspectDocument` / `sanitizeDocument` and the Sanitize dialog: metadata/XMP, attachments, comments, scripts and risky actions, form fields (flattened), thumbnails and private app data, earlier revisions (always dropped). Hidden layers are reported but not removed (redact instead). Output re-inspected before saving; new copy only. |
 | Password-protect / permissions (encrypt) | ✅ | P0 | `protectPdf` (AES-256) / `decryptPdf`; Password dialog: set, change, remove, restrictions; redacted and sanitized copies keep the protection. |
-| Compare two PDFs | ⬜ | P2 | |
+| Compare two PDFs | ✅ | P2 | Document › Compare with Another Version: page by page, the words added and removed and the share of the page that looks different; only differing pages listed, with Go to page and a text report to save. |
 
 ## Create and convert
 | Create PDF from images / blank pages / text | ✅ | P0 | `createBlankPdf`, `imagesToPdf` (JPEG/PNG, EXIF orientation, paper/margins/fit), `textToPdf` (wrapping, embedded DejaVu Sans; characters it cannot show, e.g. CJK, are reported). New dialog in the app. |
