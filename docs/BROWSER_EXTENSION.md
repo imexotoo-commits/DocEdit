@@ -75,6 +75,14 @@ address each tab may load in the browser's session storage, which is cleared whe
 
 ## Other browsers
 
-Chrome and Edge (version 128 or later) on Windows share this extension, which lives on the `Win11` branch. The macOS
-browsers get their own build on the `macOS` branch. Firefox needs its own packaging (it intercepts PDFs a different way)
-and is not done yet.
+One source builds two packages (`apps/browser/src/background/` holds what differs):
+
+- **Chromium** (Chrome, Edge, Brave, Opera, Vivaldi; version 128 or later): `npm run build -w @docedit/browser`, into
+  `apps/browser/dist`. PDFs are recognised with request rules on the response headers.
+- **Firefox** (128 or later): `npm run build:firefox -w @docedit/browser`, into `apps/browser/dist-firefox`. Firefox has no
+  request rules on headers, so a blocking `webRequest` listener reads the response's type instead; the grants, the
+  viewer and its limits are the same. Publishing it needs a Mozilla Add-ons account and its review.
+
+`npm run dist -w @docedit/browser` writes both store zips to `apps/browser/release/`. `npm run e2e -w @docedit/browser`
+loads the packages into real browsers (`CHROME_PATH`, `FIREFOX_PATH`) with throw-away profiles and checks which PDFs are
+taken over. Safari is built on the `macOS` branch.

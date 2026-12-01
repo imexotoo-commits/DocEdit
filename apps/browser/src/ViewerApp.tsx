@@ -2,6 +2,7 @@
  * The Oakqueill viewer for PDFs opened in the browser: read, zoom, find, print and save.
  * Built from the desktop app's own viewer pieces (page list, page rendering, search, icons, styles); no editing.
  */
+import { ext } from './ext.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Viewer, fullSize, clipFor, itemSize, type Highlights, type ViewerHandle } from '../../desktop/src/renderer/Viewer.js';
 import { PageCanvas, type PageLink } from '../../desktop/src/renderer/PageCanvas.js';
@@ -72,8 +73,8 @@ export function ViewerApp() {
     // stops the download when the page goes away or another address is opened
     const abort = new AbortController();
     void (async () => {
-      // load only what the browser just sent this tab here for (see background.ts); anything else asks first
-      const allowed = await chrome.runtime.sendMessage({ type: 'claim', url: src.url }).catch(() => false);
+      // load only what the browser just sent this tab here for (see src/background); anything else asks first
+      const allowed = await ext.runtime.sendMessage({ type: 'claim', url: src.url }).catch(() => false);
       if (allowed !== true) { setConfirmOpen(true); return; }
       try {
         const res = await fetch(src.url, { credentials: 'include', signal: abort.signal });
@@ -246,7 +247,7 @@ export function ViewerApp() {
   /** The browser's own viewer for this one address (for PDFs that cannot be loaded twice, or by choice). */
   async function useBrowserViewer() {
     if (!src || !/^https?:/.test(src.url)) return;
-    const ok = await chrome.runtime.sendMessage({ type: 'bypass', url: src.url }).catch((e: unknown) => String(e));
+    const ok = await ext.runtime.sendMessage({ type: 'bypass', url: src.url }).catch((e: unknown) => String(e));
     if (ok === true) location.replace(src.url);
     else setError({ text: `The browser’s own viewer could not be turned on for this address${typeof ok === 'string' && ok ? ` (${ok})` : ''}. You can still save the PDF from here.`, canBypass: false });
   }

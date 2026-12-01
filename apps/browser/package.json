@@ -2,13 +2,15 @@
   "name": "@docedit/browser",
   "version": "0.1.0",
   "private": true,
-  "description": "Oakqueill PDF Viewer: a browser extension (Chrome, Edge) that opens PDFs in an Oakqueill viewer.",
+  "description": "Oakqueill PDF Viewer: a browser extension for Chrome, Edge and other Chromium browsers, and Firefox, that opens PDFs in an Oakqueill viewer.",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
+    "build:firefox": "node scripts/build.mjs --target firefox",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "dist": "node scripts/build.mjs --zip"
+    "dist": "node scripts/build.mjs --zip && node scripts/build.mjs --target firefox --zip",
+    "e2e": "node scripts/e2e.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
@@ -16,6 +18,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "esbuild": "^0.28.2",
     "pdfjs-dist": "^6.5.438",
+    "puppeteer-core": "^24.43.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

@@ -9,3 +9,4 @@ apps/ios/Oakqueill/Web/
 apps/ios/build/
 *.xcuserstate
 xcuserdata/
+apps/browser/dist-*/
