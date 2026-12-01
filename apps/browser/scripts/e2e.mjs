@@ -50,9 +50,12 @@ async function run(label, browser, scheme, expect) {
   console.log(`\n== ${label}`);
   for (const [path, taken] of Object.entries(expect)) {
     const page = await browser.newPage();
-    await page.goto(origin + path, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {}); // a download aborts the navigation
-    let url = page.url();
-    for (let i = 0; i < 30 && taken && !url.startsWith(`${scheme}://`); i++) { await sleep(250); url = page.url(); }
+    // Firefox reports an extension page as about:blank to WebDriver BiDi and never finishes the navigation, so ask the
+    // page itself where it is (needs MOZ_REMOTE_ALLOW_SYSTEM_ACCESS, set below)
+    const where = async () => { const u = page.url(); return u !== 'about:blank' ? u : await page.evaluate(() => location.href).catch(() => u); };
+    await page.goto(origin + path, { waitUntil: 'domcontentloaded', timeout: scheme === 'moz-extension' ? 5000 : 15000 }).catch(() => {}); // a download aborts the navigation
+    let url = await where();
+    for (let i = 0; i < 30 && taken && !url.startsWith(`${scheme}://`); i++) { await sleep(250); url = await where(); }
     if (taken) {
       const ok = url.startsWith(`${scheme}://`) && url.includes('/viewer.html?file=') && url.includes(origin + path);
       let rendered = false;
@@ -60,7 +63,7 @@ async function run(label, browser, scheme, expect) {
       check(`${path} is taken over and rendered`, ok && rendered, ok ? (rendered ? '' : 'viewer opened but drew no page') : url);
     } else {
       await sleep(700);
-      url = page.url();
+      url = await where();
       check(`${path} is left to the browser`, !url.startsWith(`${scheme}://`), url);
     }
     await page.close().catch(() => {});
@@ -76,7 +79,7 @@ if (process.env.CHROME_PATH) {
 }
 if (process.env.FIREFOX_PATH) {
   const profile = mkdtempSync(join(tmpdir(), 'oakq-ff-'));
-  const browser = await puppeteer.launch({ browser: 'firefox', executablePath: process.env.FIREFOX_PATH, headless: !process.env.FIREFOX_HEADED, userDataDir: profile, timeout: 60000 });
+  const browser = await puppeteer.launch({ browser: 'firefox', executablePath: process.env.FIREFOX_PATH, headless: !process.env.FIREFOX_HEADED, userDataDir: profile, timeout: 60000, env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' } });
   await browser.installExtension(join(browserDir, 'dist-firefox'));
   await sleep(1500);
   await run(`Firefox (${await browser.version()}) with the Firefox package`, browser, 'moz-extension', EXPECT.firefox);

@@ -85,4 +85,5 @@ One source builds two packages (`apps/browser/src/background/` holds what differ
 
 `npm run dist -w @docedit/browser` writes both store zips to `apps/browser/release/`. `npm run e2e -w @docedit/browser`
 loads the packages into real browsers (`CHROME_PATH`, `FIREFOX_PATH`) with throw-away profiles and checks which PDFs are
-taken over. Safari is built on the `macOS` branch.
+taken over (both pass on Windows: Chrome 158, Firefox 161). Firefox needs `MOZ_REMOTE_ALLOW_SYSTEM_ACCESS`, which the
+script sets, so the test can read the extension page. Safari is built on the `macOS` branch.
