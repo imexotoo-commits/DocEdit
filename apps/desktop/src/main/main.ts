@@ -15,7 +15,7 @@ import { writeUniqueFile } from './exportwrite.js';
 import { onSafe } from './ipcSafe.js';
 import { isInsideDir, parseDocumentState } from './fileGuard.js';
 import { pickWindowForOpen } from './openRouting.js';
-import { readPdfFile, writeFileSafely } from './files.js';
+import { MAX_FILE_BYTES, readPdfFile, writeFileSafely } from './files.js';
 import { livePrintDirs, printPages } from './print.js';
 import { cancelConversion, convertOffice, createDocument, officeConverter, pickFiles, readApproved, readImage, readTextFile } from './create.js';
 import { safeMailto } from './links.js';
@@ -192,6 +192,7 @@ function buildMenu() {
         { label: 'Open Recent', submenu: recentMenu() },
         { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: send('new-tab') },
         { label: 'Insert Pages from File…', accelerator: 'CmdOrCtrl+I', click: send('insert-file') },
+        { label: 'Batch Process…', click: send('batch') },
         { type: 'separator' },
         { label: 'Save', accelerator: 'CmdOrCtrl+S', click: send('save') },
         { label: 'Save As…', accelerator: 'CmdOrCtrl+Shift+S', click: send('save-as') },
@@ -475,7 +476,7 @@ function registerIpc() {
   });
   ipcMain.handle('docedit:save-split', (e, req: SplitRequest) => saveSplit(BrowserWindow.fromWebContents(e.sender), req));
   ipcMain.handle('docedit:print', (e, req: PrintRequest) => printPages(BrowserWindow.fromWebContents(e.sender), req));
-  ipcMain.handle('docedit:pick-files', (e, kind: unknown) => pickFiles(BrowserWindow.fromWebContents(e.sender), kind === 'text' || kind === 'office' || kind === 'certificate' || kind === 'formdata' || kind === 'any' ? kind : 'images'));
+  ipcMain.handle('docedit:pick-files', (e, kind: unknown) => pickFiles(BrowserWindow.fromWebContents(e.sender), kind === 'text' || kind === 'office' || kind === 'certificate' || kind === 'formdata' || kind === 'any' || kind === 'pdfs' ? kind : 'images'));
   ipcMain.handle('docedit:cert-sign', async (_e, req: { pdf: Uint8Array; p12Path: string; password: string; reason?: string; location?: string; page: number; rect?: { x: number; y: number; width: number; height: number } }) => {
     try {
       const signer = await signerFromPkcs12(await readApproved(String(req.p12Path), 1024 * 1024), String(req.password ?? ''));
@@ -507,6 +508,20 @@ function registerIpc() {
   ipcMain.handle('docedit:attachments-list', (_e, pdf: unknown) => { if (!(pdf instanceof Uint8Array)) throw new Error('No document'); return core.listAttachments(pdf); });
   ipcMain.handle('docedit:attachment-read', (_e, pdf: unknown, name: unknown) => { if (!(pdf instanceof Uint8Array) || typeof name !== 'string') throw new Error('No such attachment'); return core.readAttachment(pdf, name); });
   ipcMain.handle('docedit:attachment-file', (_e, path: unknown) => readApproved(String(path), 100 * 1024 * 1024));
+  // the batch window: a PDF chosen in its dialog, and one operation on it in the document worker
+  ipcMain.handle('docedit:read-picked-pdf', (_e, path: unknown) => readApproved(String(path), MAX_FILE_BYTES));
+  ipcMain.handle('docedit:batch-one', async (_e, pdf: unknown, op: unknown) => {
+    if (!(pdf instanceof Uint8Array)) throw new Error('That is not a PDF.');
+    const o = (op && typeof op === 'object' ? op : {}) as Record<string, unknown>;
+    const text = (k: string) => { const v = o[k]; if (typeof v !== 'string' || !v.trim() || v.length > 200) throw new Error('The operation is missing its text.'); return v; };
+    switch (o.kind) {
+      case 'watermark': return core.batchOne(pdf, { kind: 'watermark', text: text('text') }, await bundledFont());
+      case 'page-numbers': return core.batchOne(pdf, { kind: 'page-numbers', format: text('format') }, await bundledFont());
+      case 'protect': return core.batchOne(pdf, { kind: 'protect', password: text('password') });
+      case 'flatten': case 'sanitize': return core.batchOne(pdf, { kind: o.kind });
+      default: throw new Error('Unknown batch operation.');
+    }
+  });
   // text recognition of one page image, in the document worker; only an image and a known language get through
   ipcMain.handle('docedit:ocr-image', (_e, image: unknown, lang: unknown) => {
     if (!(image instanceof Uint8Array) || image.length > 200 * 1024 * 1024) throw new Error('That is not an image of a page.');

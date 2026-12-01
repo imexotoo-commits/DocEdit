@@ -100,6 +100,7 @@ export const core: { [K in keyof CoreOps]: (...args: Parameters<CoreOps[K]>) => 
   ocrImage: (...a) => run('ocrImage', ...a),
   listAttachments: (...a) => run('listAttachments', ...a),
   readAttachment: (...a) => run('readAttachment', ...a),
+  batchOne: (...a) => run('batchOne', ...a),
 };
 
 export function stopCoreWorker() { const c = child; child = null; c?.kill(); }

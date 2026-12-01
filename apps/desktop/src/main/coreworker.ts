@@ -33,7 +33,28 @@ async function sanitizeChecked(pdf: Uint8Array, remove: HiddenCategory[]) {
   return { bytes, remaining, left: [...new Set(remaining.filter((i) => remove.includes(i.category)).map((i) => i.category))] };
 }
 
-export const OPS = { layout, sanitizeChecked, arrangePages, decryptPdf, protectPdf, getInfo, inspectDocument, listFormFields, verifySignatures, imagesToPdf, textToPdf, ocrImage, listAttachments, readAttachment };
+/** One operation of the batch window, for one file. */
+export type BatchOp =
+  | { kind: 'watermark'; text: string } | { kind: 'page-numbers'; format: string } | { kind: 'flatten' }
+  | { kind: 'sanitize' } | { kind: 'protect'; password: string };
+
+async function batchOne(pdf: Uint8Array, op: BatchOp, font?: Uint8Array): Promise<Uint8Array> {
+  const pages = Array.from({ length: (await getInfo(pdf)).pageCount }, (_, i) => i);
+  switch (op.kind) {
+    case 'watermark': return applyEdits(pdf, [{ type: 'watermark', pages, text: op.text, opacity: 0.25 }], { font });
+    case 'page-numbers': return applyEdits(pdf, [{ type: 'furniture', pages, items: [{ position: 'bottom-center', text: op.format }] }], { font });
+    case 'flatten': return applyEdits(pdf, [{ type: 'flatten' }]);
+    case 'protect': return protectPdf(pdf, { userPassword: op.password });
+    case 'sanitize': {
+      // everything the Clean dialog can remove; fail closed when anything chosen is still found
+      const r = await sanitizeChecked(pdf, ['metadata', 'attachments', 'comments', 'scripts', 'forms', 'private', 'revisions']);
+      if (r.left.length) throw new Error(`Cleaning did not fully work (${r.left.join(', ')} still found).`);
+      return r.bytes;
+    }
+  }
+}
+
+export const OPS = { layout, sanitizeChecked, arrangePages, decryptPdf, protectPdf, getInfo, inspectDocument, listFormFields, verifySignatures, imagesToPdf, textToPdf, ocrImage, listAttachments, readAttachment, batchOne };
 export type CoreOps = typeof OPS;
 
 type Job = { id: number; op: string; args: unknown[] };

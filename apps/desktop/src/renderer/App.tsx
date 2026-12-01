@@ -1,6 +1,7 @@
 import { toScreenRect } from './textGeometry.js';
 import { OcrDialog } from './OcrDialog.js';
 import { CompareDialog } from './CompareDialog.js';
+import { BatchDialog } from './BatchDialog.js';
 import { AttachmentsPanel, type AttachmentRow } from './AttachmentsPanel.js';
 import { exportFormData, matchFormData, pageLabelFor, parseFormData, type FieldInfo, type FormDataFormat } from '@docedit/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
@@ -155,6 +156,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   const [printing, setPrinting] = useState(false);
   const [creating, setCreating] = useState<NewKind | null>(null);
   const [organizing, setOrganizing] = useState<'crop' | 'split' | 'properties' | 'furniture' | 'labels' | 'ocr' | 'compare' | 'sanitize' | 'protect' | 'cert-sign' | null>(null);
+  const [batching, setBatching] = useState(false);
   const [sigReports, setSigReports] = useState<SignatureReport[] | null>(null);
   const [fileMeta, setFileMeta] = useState<Meta>({ title: '', author: '', subject: '', keywords: '' });
   const confirm = useConfirm();
@@ -1308,6 +1310,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     'page-labels': () => setOrganizing('labels'),
     'ocr': () => setOrganizing('ocr'),
     'compare': () => setOrganizing('compare'),
+    'batch': () => setBatching(true),
     'furniture': () => setOrganizing('furniture'),
     'sanitize': () => setOrganizing('sanitize'),
     'protect': () => setOrganizing('protect'),
@@ -1329,7 +1332,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   useEffect(() => {
     register({
       menu: (cmd) => {
-        const needsDoc = !['open', 'undo', 'redo', 'new-blank', 'new-images', 'new-text', 'new-office', 'new-scan', 'settings'].includes(cmd);
+        const needsDoc = !['open', 'undo', 'redo', 'new-blank', 'new-images', 'new-text', 'new-office', 'new-scan', 'settings', 'batch'].includes(cmd);
         if (needsDoc && !hasEditor.current) return;
         latest.current[cmd]();
       },
@@ -1588,7 +1591,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
             <h1>Oakqueill PDF Editor</h1>
             <p>Open a PDF to read it and organize its pages.</p>
             <button className="primary" onClick={() => void openViaDialog()}>Open a PDF…</button>
-            <p className="hint">or drop a PDF file anywhere in this window</p>
+            <p className="hint">or drop a PDF file anywhere in this window · <button className="link" onClick={() => setBatching(true)}>Process several PDFs at once…</button></p>
             <div className="empty-new">
               <span className="muted">Start a new PDF:</span>
               <button onClick={() => setCreating('blank')}>Blank pages</button>
@@ -1670,6 +1673,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
         <PropertiesDialog current={effectiveMeta} onClose={() => setOrganizing(null)}
           onApply={(m) => addEdits([{ id: newId(), type: 'metadata', meta: { title: m.title, author: m.author, subject: m.subject, keywords: m.keywords.split(/[,;]/).map((k) => k.trim()).filter(Boolean) } }])} />
       )}
+      {batching && <BatchDialog onClose={() => setBatching(false)} />}
       {organizing === 'compare' && editor && loaded[0] && (
         <CompareDialog current={loaded[0]} title={editor.title} onClose={() => setOrganizing(null)} onGoToPage={(i) => { setOrganizing(null); goToPage(i); }} />
       )}

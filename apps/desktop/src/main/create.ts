@@ -16,14 +16,17 @@ const MAX_TEXT_BYTES = 20 * 1024 * 1024;
 /** Paths the user chose in a dialog this session; the renderer can only ask us to read these. */
 const approved = new Set<string>();
 
-export async function pickFiles(win: BrowserWindow | null, kind: 'images' | 'text' | 'office' | 'certificate' | 'formdata' | 'any'): Promise<PickedFile[] | null> {
+export async function pickFiles(win: BrowserWindow | null, kind: 'images' | 'text' | 'office' | 'certificate' | 'formdata' | 'any' | 'pdfs'): Promise<PickedFile[] | null> {
   // Test hook for unpackaged builds: answer the file dialog with a fixed path.
   const testPick = !app.isPackaged ? process.env.DOCEDIT_TEST_PICK : undefined;
-  if (testPick) { const info = await stat(testPick); approved.add(testPick); return [{ path: testPick, name: basename(testPick), size: info.size }]; }
+  // several paths separated by | answer a multiple choice
+  if (testPick) return Promise.all(testPick.split('|').map(async (p) => { const info = await stat(p); approved.add(p); return { path: p, name: basename(p), size: info.size }; }));
   const opts: Electron.OpenDialogOptions = kind === 'certificate'
     ? { title: 'Choose a certificate', properties: ['openFile'], filters: [{ name: 'Certificates with private key', extensions: ['p12', 'pfx'] }] }
     : kind === 'office'
     ? { title: 'Choose an office document', properties: ['openFile'], filters: [{ name: 'Office documents', extensions: [...OFFICE_EXTENSIONS] }] }
+    : kind === 'pdfs'
+    ? { title: 'Choose the PDFs to process', properties: ['openFile', 'multiSelections'], filters: [{ name: 'PDF documents', extensions: ['pdf'] }] }
     : kind === 'any'
     ? { title: 'Choose a file to attach', properties: ['openFile'], filters: [{ name: 'All files', extensions: ['*'] }] }
     : kind === 'formdata'

@@ -82,7 +82,7 @@ export type MenuCommand =
   | 'rotate-left' | 'rotate-right' | 'delete-pages' | 'duplicate-pages' | 'insert-blank' | 'crop' | 'extract' | 'split'
   | 'properties' | 'furniture' | 'sanitize' | 'protect' | 'cert-sign'
   | 'save-then-close-window' | 'settings' | 'export' | 'new-scan' | 'new-tab' | 'next-tab' | 'prev-tab'
-  | 'layout-continuous' | 'layout-single' | 'layout-two' | 'layout-two-cover' | 'page-labels' | 'ocr' | 'compare';
+  | 'layout-continuous' | 'layout-single' | 'layout-two' | 'layout-two-cover' | 'page-labels' | 'ocr' | 'compare' | 'batch';
 
 export interface DocEditApi {
   /** Shows the native open dialog. Resolves null when cancelled. */
@@ -120,7 +120,7 @@ export interface DocEditApi {
   /** Cut, copy, paste or select all in the focused page, like the keyboard shortcuts. */
   editCommand(cmd: 'cut' | 'copy' | 'paste' | 'selectAll'): void;
   /** Native picker for images or a text file; only picked paths can be read afterwards. */
-  pickFiles(kind: 'images' | 'text' | 'office' | 'certificate' | 'formdata' | 'any'): Promise<PickedFile[] | null>;
+  pickFiles(kind: 'images' | 'text' | 'office' | 'certificate' | 'formdata' | 'any' | 'pdfs'): Promise<PickedFile[] | null>;
   /** Sign with a .p12/.pfx picked in this session; the password is used for this call only. Returns the signed bytes. */
   certSign(req: { pdf: Uint8Array; p12Path: string; password: string; reason?: string; location?: string; page: number; rect?: { x: number; y: number; width: number; height: number } }): Promise<{ ok: true; bytes: Uint8Array; signer: string } | { ok: false; message: string }>;
   /** Verify certificate signatures against the certificates the user trusts. */
@@ -139,6 +139,10 @@ export interface DocEditApi {
   listAttachments(pdf: Uint8Array): Promise<Array<{ name: string; size: number | null; description: string; mimeType: string; modified: Date | null }>>;
   /** The bytes of one attached file. */
   readAttachment(pdf: Uint8Array, name: string): Promise<Uint8Array>;
+  /** The bytes of a PDF chosen with pickFiles('pdfs'), for the batch window. */
+  readPickedPdf(path: string): Promise<Uint8Array>;
+  /** One batch operation on one PDF, in the document worker. */
+  batchOne(pdf: Uint8Array, op: { kind: 'watermark'; text: string } | { kind: 'page-numbers'; format: string } | { kind: 'flatten' } | { kind: 'sanitize' } | { kind: 'protect'; password: string }): Promise<Uint8Array>;
   /** The bytes of a file chosen with pickFiles('any'), to attach. */
   readAttachmentFile(path: string): Promise<Uint8Array>;
   /** Recognises the words of a page image (PNG or JPEG, about 300 dpi), in the document worker. */

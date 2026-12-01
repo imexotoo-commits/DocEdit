@@ -38,7 +38,7 @@ export async function saveExport(win: BrowserWindow | null, req: ExportRequest):
       return { ok: true, paths: [target] };
     }
     const testDir = !app.isPackaged ? process.env.DOCEDIT_TEST_SAVE_DIR : undefined;
-    const opts: Electron.OpenDialogOptions = { title: 'Choose a folder for the page images', properties: ['openDirectory', 'createDirectory'] };
+    const opts: Electron.OpenDialogOptions = { title: req.kind === 'any' ? 'Choose a folder for the files' : 'Choose a folder for the page images', properties: ['openDirectory', 'createDirectory'] };
     const res = testDir ? { canceled: false, filePaths: [testDir] } : win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
     if (res.canceled || !res.filePaths[0]) return { ok: false, cancelled: true };
     const folder = res.filePaths[0];
