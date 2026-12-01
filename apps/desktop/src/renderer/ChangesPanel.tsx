@@ -12,11 +12,11 @@ export const existingKind = (subtype: string) => KIND_NAMES[subtype] ?? subtype;
 export const canEditExisting = (a: ExistingAnnotation) => (a.subtype === 'Link' ? a.url !== undefined || a.destPage !== undefined : a.subtype !== 'FreeText' && a.subtype !== 'FileAttachment');
 
 /** Every pending content edit, so the user can review, revisit, edit or remove them before saving. */
-export function ChangesPanel({ edits, pages, selected, onSelect, onEditText, onDelete, existing = [], onShowExisting, onEditExisting, onRemoveExisting }: {
+export function ChangesPanel({ edits, pages, selected, onSelect, onEditText, onDelete, existing = [], onShowExisting, onEditExisting, onRemoveExisting, onReplyExisting }: {
   edits: PendingEdit[]; pages: PageItem[]; selected: string | null;
   onSelect(e: PendingEdit): void; onEditText(e: PendingEdit): void; onDelete(e: PendingEdit): void;
   /** annotations and links already in the file, not yet marked for removal */
-  existing?: ExistingAnnotation[]; onShowExisting?(a: ExistingAnnotation): void; onEditExisting?(a: ExistingAnnotation): void; onRemoveExisting?(a: ExistingAnnotation): void;
+  existing?: ExistingAnnotation[]; onShowExisting?(a: ExistingAnnotation): void; onEditExisting?(a: ExistingAnnotation): void; onRemoveExisting?(a: ExistingAnnotation): void; onReplyExisting?(a: ExistingAnnotation): void;
 }) {
   const pageOf = (id: string) => { const i = pages.findIndex((p) => p.id === id); return i < 0 ? 'removed page' : `page ${i + 1}`; };
   const inFile = existing.length > 0 && (
@@ -30,6 +30,7 @@ export function ChangesPanel({ edits, pages, selected, onSelect, onEditText, onD
               {(a.contents || a.url) && <span className="change-text">{a.contents || a.url}</span>}
               <span className="muted small">{pageOf(a.pageId)}</span>
             </button>
+            {a.subtype !== 'Link' && <button onClick={() => onReplyExisting?.(a)} aria-label={`Reply to ${existingKind(a.subtype)}`}>Reply</button>}
             {canEditExisting(a) && <button onClick={() => onEditExisting?.(a)} aria-label={`Edit ${existingKind(a.subtype)}`}>Edit</button>}
             <button onClick={() => onRemoveExisting?.(a)} aria-label={`Delete ${existingKind(a.subtype)}`} title="Delete when saving">×</button>
           </li>
@@ -81,8 +82,8 @@ function describe(e: PendingEdit): { kind: string; text?: string } {
     case 'mark': return { kind: { check: 'Tick', cross: 'Cross', dot: 'Dot', box: 'Box', line: 'Line' }[e.mark.shape] };
     case 'annotation': {
       const a = e.annotation;
-      const names = { highlight: 'Highlight', underline: 'Underline', strikeout: 'Strikeout', note: 'Note', freetext: 'Text box', square: 'Rectangle', circle: 'Ellipse', ink: 'Drawing' } as const;
-      return { kind: names[a.kind], text: a.kind === 'note' || a.kind === 'freetext' ? a.text : 'note' in a ? a.note : undefined };
+      const names = { highlight: 'Highlight', underline: 'Underline', strikeout: 'Strikeout', note: 'Note', freetext: 'Text box', square: 'Rectangle', circle: 'Ellipse', ink: 'Drawing', stamp: 'Stamp', reply: 'Reply' } as const;
+      return { kind: names[a.kind], text: a.kind === 'note' || a.kind === 'freetext' || a.kind === 'reply' ? a.text : a.kind === 'stamp' ? a.label : 'note' in a ? a.note : undefined };
     }
   }
 }

@@ -60,7 +60,7 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).rep
 type RibbonTab = 'comment' | 'pages' | 'protect' | 'document';
 /** The tools each tab holds (a tool can be on two tabs: Text is on Comment and in Fill & sign). */
 const TAB_TOOLS: Record<RibbonTab, Tool[]> = {
-  comment: ['highlight', 'underline', 'strikeout', 'note', 'freetext', 'square', 'circle', 'ink', 'pen', 'link'],
+  comment: ['highlight', 'underline', 'strikeout', 'note', 'freetext', 'square', 'circle', 'stamp', 'ink', 'pen', 'link'],
   pages: [],
   protect: ['signature', 'initials', 'freetext', 'pen', 'check', 'cross', 'dot', 'box', 'line', 'redact'],
   document: [],
@@ -81,6 +81,7 @@ const COMMENT_TOOLS: Array<[Tool, IconName, string, string]> = [
   ['freetext', 'textBox', 'Text box', 'Drag to add a text box'],
   ['square', 'rect', 'Rectangle', 'Drag to draw a rectangle'],
   ['circle', 'ellipse', 'Ellipse', 'Drag to draw an ellipse'],
+  ['stamp', 'box', 'Stamp', 'Drag to place a stamp: APPROVED, DRAFT, CONFIDENTIAL or your own word'],
   ['ink', 'draw', 'Draw', 'Draw freehand'],
   ['pen', 'pen', 'Pen', 'Write on the page with a pen, finger or mouse (black ink)'],
   ['link', 'link', 'Link', 'Drag over an area to make it a link'],
@@ -785,6 +786,15 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
       setPrompt({ title: 'Note', label: 'Note text', multiline: true, onOk: (v) => { if (!v.trim()) return 'Type a note.'; add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'note', at: d.at, text: v.trim() } }); return null; } });
     } else if (d.tool === 'freetext') {
       setPrompt({ title: 'Text box', label: 'Text', multiline: true, onOk: (v) => { if (!v.trim()) return 'Type some text.'; add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'freetext', rect: d.rect, text: v.trim(), size: 12 } }); return null; } });
+    } else if (d.tool === 'stamp') {
+      const rect = d.rect.width < 30 || d.rect.height < 12 ? { x: d.rect.x, y: d.rect.y - 40, width: 160, height: 40 } : d.rect; // a click: a standard size
+      setPrompt({ title: 'Stamp', label: 'Stamp text', initial: 'APPROVED', hint: 'For example APPROVED, DRAFT, CONFIDENTIAL, FINAL, NOT APPROVED, or your own word.', onOk: (v) => {
+        const label = v.trim().toUpperCase().slice(0, 40);
+        if (!label) return 'Type the stamp text.';
+        const color: [number, number, number] = /^(APPROVED|FINAL|PAID|RECEIVED|COMPLETED?)$/.test(label) ? [0.1, 0.5, 0.2] : /^(DRAFT|CONFIDENTIAL|NOT APPROVED|VOID|REJECTED|TOP SECRET|EXPIRED)$/.test(label) ? [0.75, 0.1, 0.1] : [0.12, 0.32, 0.75];
+        add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: 'stamp', rect, label, color } });
+        return null;
+      } });
     } else if (d.tool === 'square' || d.tool === 'circle') {
       add({ id: newId(), type: 'annotation', pageId, author, annotation: { kind: d.tool, rect: d.rect, width: 2 } });
     } else if (d.tool === 'pen') {
@@ -907,6 +917,13 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     } else {
       setPrompt({ title: `Edit ${existingKind(a.subtype).toLowerCase()}`, label: 'Comment', initial: a.contents, multiline: true, onOk: (v) => { put({ contents: v }); return null; } });
     }
+  }
+  function replyExisting(a: ExistingAnnotation) {
+    setPrompt({ title: `Reply to ${existingKind(a.subtype).toLowerCase()}`, label: 'Reply', multiline: true, hint: a.contents ? `“${a.contents.slice(0, 160)}”` : undefined, onOk: (v) => {
+      if (!v.trim()) return 'Type a reply.';
+      addEdits([{ id: newId(), type: 'annotation', pageId: a.pageId, author, annotation: { kind: 'reply', inReplyTo: { subtype: a.subtype, rect: a.rect }, text: v.trim() } }]);
+      return null;
+    } });
   }
   function showExisting(a: ExistingAnnotation) {
     const i = pages.findIndex((p) => p.id === a.pageId);
@@ -1431,7 +1448,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
               onUntrust={(r) => { if (r.certificate) void window.docedit.trustCertificate(r.certificate.der, false).then(() => verifyNow.current()); }} />}
             {tab === 'forms' && <FormsPanel form={form} pending={pendingValues} onChange={setFieldValue} onReveal={(f) => revealField(f.name)} onSaveFlattened={() => void saveFlattened()} onExportData={(f) => void exportData(f)} onImportData={() => void importData()} />}
             {tab === 'changes' && <ChangesPanel edits={edits} pages={pages} selected={selectedEdit} onSelect={revealEdit} onEditText={editText} onDelete={(e) => removeEdit(e.id)}
-              existing={existingAnnots} onShowExisting={showExisting} onEditExisting={editExisting} onRemoveExisting={removeExisting} />}
+              existing={existingAnnots} onShowExisting={showExisting} onEditExisting={editExisting} onRemoveExisting={removeExisting} onReplyExisting={replyExisting} />}
             {tab === 'search' && <SearchPanel ref={searchInput} search={search} pageLabel={pageLabel} onGo={goHit} onMarkAll={markSearchHits} />}
             {tab === 'pages' && <div className="sidebar-head">{selection.size > 1 ? `${selection.size} pages selected` : `${pages.length} page${pages.length === 1 ? '' : 's'}`}</div>}
             {tab === 'pages' && <Thumbnails

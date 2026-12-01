@@ -30,7 +30,11 @@ export type AnnotationSpec =
   | { kind: 'note'; at: { x: number; y: number }; text: string; color?: Color }
   | { kind: 'freetext'; rect: Rect; text: string; size?: number; color?: Color }
   | { kind: 'square' | 'circle'; rect: Rect; color?: Color; width?: number; note?: string }
-  | { kind: 'ink'; /** strokes of points, user space */ paths: Array<Array<{ x: number; y: number }>>; color?: Color; width?: number; note?: string };
+  | { kind: 'ink'; /** strokes of points, user space */ paths: Array<Array<{ x: number; y: number }>>; color?: Color; width?: number; note?: string }
+  /** a rubber stamp: a bordered word (APPROVED, DRAFT…) fitted to the box */
+  | { kind: 'stamp'; rect: Rect; label: string; color?: Color; note?: string }
+  /** a reply to a comment already on the page, shown in that comment's thread */
+  | { kind: 'reply'; inReplyTo: AnnotationMatch; text: string };
 
 /** A fill-and-sign mark drawn into the page content (not an annotation), like ink on paper. */
 export type MarkSpec =
@@ -471,7 +475,7 @@ function union(rects: Rect[], pad = 0): [number, number, number, number] {
 
 async function annotate(doc: PDFDocument, page: PDFPage, a: AnnotationSpec, author: string | undefined, fonts: FontCache) {
   const ctx = doc.context;
-  const color = a.color ?? (a.kind === 'highlight' ? [1, 0.85, 0.1] : a.kind === 'note' ? [1, 0.8, 0.2] : [0.85, 0.1, 0.1]);
+  const color = ('color' in a ? a.color : undefined) ?? (a.kind === 'highlight' ? [1, 0.85, 0.1] : a.kind === 'note' ? [1, 0.8, 0.2] : [0.85, 0.1, 0.1]);
   const [r, g, b] = color;
   const dict: Record<string, unknown> = {
     Type: 'Annot', F: 4, C: [r, g, b], M: pdfDate(new Date()), NM: pdfText(`docedit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`), P: page.ref,
@@ -552,6 +556,43 @@ async function annotate(doc: PDFDocument, page: PDFPage, a: AnnotationSpec, auth
       else ops.push(...ellipse(x, y, width, height), stroke());
       break;
     }
+    case 'stamp': {
+      const label = a.label.trim().slice(0, 40);
+      if (!label) throw new DocEditError('A stamp needs a word', 'BAD_ANNOTATION');
+      dict.Subtype = 'Stamp';
+      // the standard stamp names where the word is one of them, otherwise the word itself
+      const STANDARD: Record<string, string> = { APPROVED: 'Approved', 'NOT APPROVED': 'NotApproved', DRAFT: 'Draft', FINAL: 'Final', CONFIDENTIAL: 'Confidential', 'FOR COMMENT': 'ForComment', EXPIRED: 'Expired', 'AS IS': 'AsIs', SOLD: 'Sold', 'TOP SECRET': 'TopSecret', DEPARTMENTAL: 'Departmental', EXPERIMENTAL: 'Experimental' };
+      dict.Name = PDFName.of(STANDARD[label.toUpperCase()] ?? (label.replace(/[^A-Za-z0-9]/g, '') || 'Stamp'));
+      dict.Contents = pdfText(a.note ?? label);
+      bbox = [a.rect.x, a.rect.y, a.rect.x + a.rect.width, a.rect.y + a.rect.height];
+      const font = await fonts.get(label, true);
+      resources.Font = { F1: font.ref };
+      const { x, y, width, height } = a.rect;
+      const bw = Math.max(1.5, Math.min(width, height) * 0.06);
+      let size = height * 0.55;
+      while (size > 4 && font.widthOfTextAtSize(label, size) > width - bw * 6) size -= 0.5;
+      const tw = font.widthOfTextAtSize(label, size);
+      ops = [setStrokingRgbColor(r, g, b), setLineWidth(bw), ...roundedRect(x + bw / 2, y + bw / 2, width - bw, height - bw, Math.min(width, height) * 0.15), stroke(),
+        beginText(), setFillingRgbColor(r, g, b), setFontAndSize('F1', size), op('Tm', 1, 0, 0, 1, x + (width - tw) / 2, y + (height - size * 0.72) / 2), showText(font.encodeText(label)), endText()];
+      break;
+    }
+    case 'reply': {
+      if (!a.text.trim()) throw new DocEditError('A reply needs text', 'BAD_ANNOTATION');
+      const parent = findAnnotation(doc, page, a.inReplyTo);
+      const parentRef = parent.annots.get(parent.index);
+      if (!(parentRef instanceof PDFRef)) throw new DocEditError('That comment cannot be replied to.', 'UNSUPPORTED');
+      dict.Subtype = 'Text';
+      dict.IRT = parentRef;
+      dict.RT = PDFName.of('R');
+      dict.Contents = pdfText(a.text.trim());
+      dict.Name = 'Comment';
+      dict.Open = false;
+      // placed with the comment it answers; viewers show it in that comment's thread
+      const [px1, , , py2] = a.inReplyTo.rect;
+      bbox = [Math.min(px1, a.inReplyTo.rect[2]), Math.max(py2, a.inReplyTo.rect[1]) - 20, Math.min(px1, a.inReplyTo.rect[2]) + 20, Math.max(py2, a.inReplyTo.rect[1])];
+      ops = [];
+      break;
+    }
     case 'ink': {
       const pts = a.paths.flat();
       if (!pts.length) throw new DocEditError('Nothing drawn', 'BAD_ANNOTATION');
@@ -584,6 +625,17 @@ function addAnnot(page: PDFPage, ref: PDFRef) {
   const existing = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
   if (existing) existing.push(ref);
   else page.node.set(PDFName.of('Annots'), page.doc.context.obj([ref]));
+}
+
+/** A rectangle with rounded corners (quarter circles of radius r, as Bezier arcs). */
+function roundedRect(x: number, y: number, w: number, h: number, r: number): PDFOperator[] {
+  const k = 0.5522848 * r;
+  return [
+    moveTo(x + r, y), lineTo(x + w - r, y), appendBezierCurve(x + w - r + k, y, x + w, y + r - k, x + w, y + r),
+    lineTo(x + w, y + h - r), appendBezierCurve(x + w, y + h - r + k, x + w - r + k, y + h, x + w - r, y + h),
+    lineTo(x + r, y + h), appendBezierCurve(x + r - k, y + h, x, y + h - r + k, x, y + h - r),
+    lineTo(x, y + r), appendBezierCurve(x, y + r - k, x + r - k, y, x + r, y), closePath(),
+  ];
 }
 
 /** Four Bezier arcs approximating an ellipse inscribed in the rectangle. */

@@ -3,19 +3,19 @@ import type { AnnotationSpec, MarkSpec } from '@docedit/core';
 import type { PendingEdit, Rect } from './edits.js';
 import { fromScreenPoint, fromScreenRect, toScreenPoint, toScreenRect } from './textGeometry.js';
 
-export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | MarkTool;
+export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'stamp' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | MarkTool;
 
 /** Fill-and-sign marks: a click places one at a standard size, a drag sizes it (a line goes where it is dragged). */
 export type MarkTool = 'check' | 'cross' | 'dot' | 'box' | 'line';
 const MARK_TOOLS: Tool[] = ['check', 'cross', 'dot', 'box'];
 
 /** Tools that draw on the page with the pointer (the text-markup tools work on selected text instead). */
-export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
+export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'stamp', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
 
 /** What the user drew, in the page's user space. */
 export type Drawn =
   | { tool: 'note'; at: { x: number; y: number } }
-  | { tool: 'freetext' | 'square' | 'circle' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
+  | { tool: 'freetext' | 'square' | 'circle' | 'stamp' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
   | { tool: 'line'; from: { x: number; y: number }; to: { x: number; y: number } }
   | { tool: 'ink' | 'pen'; path: Array<{ x: number; y: number }> };
 
@@ -178,6 +178,8 @@ function drawAnnotation(a: AnnotationSpec, S: (r: Rect) => Rect, P: (x: number, 
     case 'freetext': { const r = S(a.rect); return <foreignObject x={r.x} y={r.y} width={r.width} height={r.height}><div className="ft" style={{ fontSize: (a.size ?? 12) * scale, color: rgbCss(a.color, 'rgb(217,26,26)') }}>{a.text}</div></foreignObject>; }
     case 'square': { const r = S(a.rect); return <rect x={r.x} y={r.y} width={r.width} height={r.height} fill="none" stroke={rgbCss(a.color, 'rgb(217,26,26)')} strokeWidth={(a.width ?? 2) * scale} />; }
     case 'circle': { const r = S(a.rect); return <ellipse cx={r.x + r.width / 2} cy={r.y + r.height / 2} rx={r.width / 2} ry={r.height / 2} fill="none" stroke={rgbCss(a.color, 'rgb(217,26,26)')} strokeWidth={(a.width ?? 2) * scale} />; }
+    case 'stamp': { const r = S(a.rect); const c = rgbCss(a.color, 'rgb(31,82,191)'); return <><rect x={r.x} y={r.y} width={r.width} height={r.height} rx={Math.min(r.width, r.height) * 0.15} fill="none" stroke={c} strokeWidth={Math.max(1.5, Math.min(r.width, r.height) * 0.06)} /><text x={r.x + r.width / 2} y={r.y + r.height / 2} fill={c} fontWeight="bold" fontFamily="Helvetica, Arial, sans-serif" fontSize={Math.min(r.height * 0.55, (r.width * 1.6) / Math.max(1, a.label.length))} textAnchor="middle" dominantBaseline="central">{a.label}</text></>; }
+    case 'reply': return null; // shown in the comment's thread, not on the page
     case 'ink': return a.paths.map((path, i) => <polyline key={i} points={path.map((p) => { const s = P(p.x, p.y); return `${s.x},${s.y}`; }).join(' ')} fill="none" stroke={rgbCss(a.color, 'rgb(217,26,26)')} strokeWidth={(a.width ?? 2) * scale} strokeLinecap="round" strokeLinejoin="round" />);
   }
 }
