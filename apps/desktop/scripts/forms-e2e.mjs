@@ -38,7 +38,7 @@ label('Sign here (use the Pen)', 72, 420); page.drawLine({ start: { x: 72, y: 38
 writeFileSync(file, await doc.save());
 
 const PORT = 9300 + Math.floor(Math.random() * 500);
-const app = spawn(electronBin, ['.', file, `--remote-debugging-port=${PORT}`], { cwd: desktop, stdio: 'ignore', env: { ...process.env, DOCEDIT_TEST_USER_DATA: join(tmp, 'profile') } });
+const app = spawn(electronBin, ['.', file, `--remote-debugging-port=${PORT}`], { cwd: desktop, stdio: 'ignore', env: { ...process.env, DOCEDIT_TEST_USER_DATA: join(tmp, 'profile'), DOCEDIT_TEST_BACKGROUND: '1' } });
 process.on('exit', () => { try { app.kill(); } catch {} });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let target;

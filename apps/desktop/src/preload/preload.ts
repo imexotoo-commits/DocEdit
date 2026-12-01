@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { DocEditApi, MenuCommand } from '../shared/api.js';
+import type { DocEditApi, MenuCommand, UpdateInfo } from '../shared/api.js';
 
 // Only these narrow functions reach the page; it never gets ipcRenderer or Node.
 const api: DocEditApi = {
@@ -29,6 +29,13 @@ const api: DocEditApi = {
   openExternal: (url) => ipcRenderer.invoke('docedit:open-external', url),
   editCommand: (cmd) => ipcRenderer.send('docedit:edit-command', cmd),
   getSettings: () => ipcRenderer.invoke('docedit:settings-get'),
+  checkForUpdate: () => ipcRenderer.invoke('docedit:update-check'),
+  updateInfo: () => ipcRenderer.invoke('docedit:update-info'),
+  onUpdateAvailable: (handler) => {
+    const listener = (_e: Electron.IpcRendererEvent, u: UpdateInfo) => handler(u);
+    ipcRenderer.on('docedit:update-available', listener);
+    return () => { ipcRenderer.removeListener('docedit:update-available', listener); };
+  },
   recentList: () => ipcRenderer.invoke('docedit:recent-list'),
   recentOpen: (path) => ipcRenderer.invoke('docedit:recent-open', path),
   recentRemove: (path) => ipcRenderer.invoke('docedit:recent-remove', path),

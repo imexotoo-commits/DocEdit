@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import type { MenuCommand, OpenedFile } from '../shared/api.js';
+import type { MenuCommand, OpenedFile, UpdateInfo } from '../shared/api.js';
 import { App, type TabHandle } from './App.js';
 import { closeTab, nextTab, type TabEntry } from './tabsModel.js';
 
@@ -22,6 +22,10 @@ export function Tabs() {
   const promised = useRef(new Set<number>());
   const now = useRef({ tabs, active, info });
   now.current = { tabs, active, info };
+
+  // a newer release, when the opt-in update check found one
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  useEffect(() => { void window.docedit.updateInfo().then(setUpdate, () => {}); return window.docedit.onUpdateAvailable(setUpdate); }, []);
 
   const addTab = useCallback((file?: OpenedFile, notice?: string) => {
     const id = nextId++;
@@ -128,6 +132,13 @@ export function Tabs() {
 
   return (
     <div className="tabbed">
+      {update && (
+        <div className="update-bar" role="status">
+          <span>{update.name} is available.</span>
+          <button onClick={() => void window.docedit.openExternal(update.url)}>See what’s new…</button>
+          <button className="update-close" aria-label="Dismiss" title="Dismiss until Oakqueill restarts" onClick={() => setUpdate(null)}>×</button>
+        </div>
+      )}
       {showBar && (
         <div className="tabbar" role="tablist" aria-label="Open documents">
           {tabs.map((t) => {

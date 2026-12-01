@@ -24,6 +24,8 @@ import { SignatureStore } from './signatures.js';
 import type { CreateRequest, RecoverySnapshot, SaveSlot, SplitRequest, SplitResult } from '../shared/api.js';
 import { RecoveryStore } from './recovery.js';
 import { RecentStore, type RecentFile } from './recent.js';
+import { focusWindow, showWindow } from './testWindow.js';
+import { UpdateClock, checkForUpdate, type UpdateInfo } from './updates.js';
 import type { PrintRequest } from '../shared/api.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +55,22 @@ function noteDocument(path: string) {
 
 let recovery: RecoveryStore;
 let recent: RecentStore;
+let updateClock: UpdateClock;
+/** a newer release found by the update check, shown in every window until the app closes */
+let availableUpdate: UpdateInfo | null = null;
+/** Runs the update check and tells every window when a newer release is out. */
+async function runUpdateCheck() {
+  updateClock.record();
+  const testApi = !app.isPackaged ? process.env.DOCEDIT_TEST_RELEASES_API : undefined; // test hook, unpackaged only
+  const res = await checkForUpdate(app.getVersion(), undefined, testApi);
+  if (res.ok && res.update) {
+    availableUpdate = res.update;
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('docedit:update-available', res.update);
+  }
+  return res;
+}
+/** The automatic check: only when turned on in Settings, at most once a day. */
+function maybeCheckForUpdate() { if (updateClock.due(settings.get().checkUpdates)) void runUpdateCheck(); }
 let signatures: SignatureStore;
 let trust: TrustStore;
 let settings: SettingsStore;
@@ -69,7 +87,7 @@ function createWindow(): BrowserWindow {
     },
   });
   windowState.set(win, { dirty: false, forceClose: false });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => showWindow(win));
 
   // The page is local and static: never navigate away from it or open other windows.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -384,6 +402,9 @@ function registerIpc() {
     return next;
   });
   // the recent list: opened only by a path on it, so the page cannot use it to read other files
+  // the update check: "Check now" in Settings, and what was found already (for windows opened later)
+  ipcMain.handle('docedit:update-check', () => runUpdateCheck());
+  ipcMain.handle('docedit:update-info', () => availableUpdate);
   ipcMain.handle('docedit:recent-list', () => (settings.get().rememberRecent ? recent.list() : []));
   ipcMain.handle('docedit:recent-open', async (_e, path: unknown) => {
     if (typeof path !== 'string' || !recent.has(path)) throw new Error('That file is not on the recent list.');
@@ -568,8 +589,7 @@ function openInWindow(path: string, preferred: BrowserWindow | null = null) {
   const win = (id !== null ? BrowserWindow.fromId(id) : null) ?? createWindow();
   const st = windowState.get(win)!;
   (st.queue ??= []).push(path);
-  if (win.isMinimized()) win.restore();
-  win.focus();
+  focusWindow(win);
   flushWindow(win); // a no-op until the page is ready
 }
 
@@ -596,8 +616,7 @@ app.on('second-instance', (_e, argv) => {
   const files = argv.slice(1).filter((a) => !a.startsWith('-') && a.toLowerCase().endsWith('.pdf'));
   if (files.length) { for (const f of files) openInWindow(f); return; }
   const win = BrowserWindow.getAllWindows()[0] ?? createWindow();
-  if (win.isMinimized()) win.restore();
-  win.focus();
+  focusWindow(win);
 });
 
 app.on('will-quit', () => { clearScans(); stopCoreWorker(); void retryLeftovers(); });
@@ -608,6 +627,7 @@ app.whenReady().then(() => {
   recovery = new RecoveryStore(join(app.getPath('userData'), 'recovery'));
   recent = new RecentStore(join(app.getPath('userData'), 'recent.json'));
   recent.onChange = recentChanged;
+  updateClock = new UpdateClock(join(app.getPath('userData'), 'update-check.json'));
   signatures = new SignatureStore(join(app.getPath('userData'), 'signatures'));
   trust = new TrustStore(join(app.getPath('userData'), 'trusted-certificates'));
   // The app needs no camera, microphone, notifications, etc.
@@ -626,6 +646,8 @@ app.whenReady().then(() => {
   setTimeout(() => void refreshScanners(true), 1500);
   app.on('browser-window-focus', () => void refreshScanners());
   if (settings.get().rememberRecent) recentChanged(recent.list()); else app.clearRecentDocuments();
+  setTimeout(maybeCheckForUpdate, 10_000); // well after start-up, so it never slows it
+  setInterval(maybeCheckForUpdate, 60 * 60 * 1000).unref();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 

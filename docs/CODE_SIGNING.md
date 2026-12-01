@@ -24,8 +24,13 @@ All members use multi-factor authentication for GitHub and SignPath.
 ## Privacy
 
 Oakqueill PDF Editor does not send any information to other networked systems unless the user asks for it (for
-example, by clicking a web link in a document, which opens in the user's own browser). It has no telemetry, no
-update check and no account. Documents, saved signatures and settings stay on the user's computer.
+example, by clicking a web link in a document, which opens in the user's own browser). It has no telemetry and no
+account. Documents, saved signatures and settings stay on the user's computer.
+
+The update check is off unless the user turns it on in Settings. When on, once a day (or on "Check now") the app asks
+GitHub's public API for the latest Oakqueill release (`api.github.com/repos/imexotoo-commits/DocEdit/releases/latest`)
+with a generic User-Agent, no cookies and nothing about the user or their documents. If there is a newer version, the
+app shows a link to its release page; it never downloads or installs anything by itself.
 
 ## Setting up SignPath (maintainers)
 

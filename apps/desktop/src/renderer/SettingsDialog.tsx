@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Settings } from '../shared/settings.js';
 
 /** App preferences. Every change applies and is saved at once. */
 export function SettingsDialog({ settings, onChange, onClose }: { settings: Settings; onChange(patch: Partial<Settings>): void; onClose(): void }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
+  const [update, setUpdate] = useState<string | null>(null);
   const choice = <K extends keyof Settings>(k: K, options: Array<[Settings[K], string, ReactNode?]>) => (
     <div className="choice-list" role="radiogroup">
       {options.map(([v, label, note]) => (
@@ -44,6 +45,16 @@ export function SettingsDialog({ settings, onChange, onClose }: { settings: Sett
         <h3>Recent files</h3>
         <label className="check"><input type="checkbox" checked={settings.rememberRecent} onChange={(e) => onChange({ rememberRecent: e.target.checked })} /> Remember recently opened files</label>
         <p className="small muted">Listed under File › Open Recent, on the start screen and in the Windows jump list. Turning this off clears the list.</p>
+      </section>
+
+      <section>
+        <h3>Updates</h3>
+        <label className="check"><input type="checkbox" checked={settings.checkUpdates} onChange={(e) => onChange({ checkUpdates: e.target.checked })} /> Check for a new version once a day</label>
+        <p className="small muted">Asks GitHub for the latest Oakqueill release; nothing else is sent, and nothing is downloaded. When there is a newer version you get a link to its page.</p>
+        <div className="row">
+          <button onClick={() => { setUpdate('Checking…'); void window.docedit.checkForUpdate().then((r) => setUpdate(!r.ok ? r.message : r.update ? `${r.update.name} is available.` : 'You have the latest version.'), (e) => setUpdate(String(e))); }}>Check now</button>
+          {update && <span className="small" role="status">{update}</span>}
+        </div>
       </section>
 
       <section>

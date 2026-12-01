@@ -38,5 +38,6 @@ function clean(raw: unknown): Settings {
     recovery: pick('recovery', [true, false]),
     openTab: pick('openTab', ['comment', 'pages', 'protect', 'document']),
     rememberRecent: pick('rememberRecent', [true, false]),
+    checkUpdates: pick('checkUpdates', [true, false]),
   };
 }

@@ -49,7 +49,7 @@ const smallPdfB64 = Buffer.from(await core.createBlankPdf(1, [200, 200])).toStri
 let stderr = '';
 const app = spawn(electronBin, ['.', hostile, `--remote-debugging-port=${PORT}`], {
   cwd: desktop, stdio: ['ignore', 'ignore', 'pipe'],
-  env: { ...process.env, DOCEDIT_TEST_USER_DATA: profile, DOCEDIT_TEST_SAVE_PATH: savePath, DOCEDIT_TEST_SAVE_DIR: saveDir, DOCEDIT_TEST_PRINT_TO_PDF: printedPath },
+  env: { ...process.env, DOCEDIT_TEST_USER_DATA: profile, DOCEDIT_TEST_SAVE_PATH: savePath, DOCEDIT_TEST_SAVE_DIR: saveDir, DOCEDIT_TEST_PRINT_TO_PDF: printedPath, DOCEDIT_TEST_BACKGROUND: '1' },
 });
 app.stderr.on('data', (d) => { stderr += d; });
 let exited = false;

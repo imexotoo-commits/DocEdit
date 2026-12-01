@@ -1,6 +1,9 @@
 import type { Settings } from './settings.js';
 /** The bridge between the sandboxed renderer and the main process (exposed by the preload as window.docedit). */
 
+/** A newer release of Oakqueill, found by the opt-in update check. */
+export interface UpdateInfo { version: string; url: string; name: string }
+
 /** A file on the recent list. */
 export interface RecentFile { path: string; name: string; folder: string; openedAt: number }
 
@@ -144,6 +147,12 @@ export interface DocEditApi {
   recoverySave(snap: RecoverySnapshot): Promise<void>;
   recoveryClear(id: string): Promise<void>;
   getSettings(): Promise<Settings>;
+  /** "Check now" for a newer release (the request goes to GitHub only). */
+  checkForUpdate(): Promise<{ ok: true; update: UpdateInfo | null } | { ok: false; message: string }>;
+  /** A newer release found earlier in this session, if any. */
+  updateInfo(): Promise<UpdateInfo | null>;
+  /** Called when the update check finds a newer release. */
+  onUpdateAvailable(handler: (u: UpdateInfo) => void): () => void;
   /** Recently opened files, newest first (empty when the setting is off). */
   recentList(): Promise<RecentFile[]>;
   /** Open a file from the recent list (only paths on it); a file that has gone is taken off the list and rejects. */

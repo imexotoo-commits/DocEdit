@@ -12,6 +12,8 @@ export interface Settings {
   openTab: 'comment' | 'pages' | 'protect' | 'document';
   /** Keep a list of recently opened files (File › Open Recent, the start screen and the Windows jump list). */
   rememberRecent: boolean;
+  /** Look for a newer release on GitHub once a day (off unless the user turns it on; nothing is downloaded). */
+  checkUpdates: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { theme: 'system', defaultZoom: 'fit-width', redaction: 'copy', recovery: true, openTab: 'comment', rememberRecent: true };
+export const DEFAULT_SETTINGS: Settings = { theme: 'system', defaultZoom: 'fit-width', redaction: 'copy', recovery: true, openTab: 'comment', rememberRecent: true, checkUpdates: false };

@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { onSafe } from './ipcSafe.js';
 import { join } from 'node:path';
+import { showWindow } from './testWindow.js';
 import type { AskAnswer, AskOptions } from '../shared/prompt.js';
 
 /**
@@ -27,7 +28,7 @@ export function registerPrompts(dir: string) {
       const p = parent.getBounds(), b = win.getBounds();
       win.setPosition(Math.round(p.x + (p.width - b.width) / 2), Math.round(p.y + Math.max(40, (p.height - b.height) / 3)));
     }
-    win.show();
+    showWindow(win);
     // On macOS, attaching the window to its parent as a sheet makes it shorter than asked (by about the height of a
     // title bar), which cuts the buttons off. Asking for the size again once it is shown sticks; on other systems the
     // size is already right and this does nothing.
