@@ -38,6 +38,12 @@ export type MarkSpec =
 
 export interface OutlineEntry { title: string; /** 0-based page index */ page: number; children?: OutlineEntry[] }
 
+/**
+ * An annotation already in the file, found again by its type and rectangle on its page. Object numbers cannot be used:
+ * saving after page changes rebuilds the document and renumbers them, while type and rectangle are kept.
+ */
+export interface AnnotationMatch { subtype: string; rect: [number, number, number, number] }
+
 /** How a range of pages is numbered: D 1 2 3, R I II III, r i ii iii, A A B C, a a b c, or none (prefix only). */
 export type PageLabelStyle = 'D' | 'R' | 'r' | 'A' | 'a' | null;
 /** A numbering range that starts at a page (0-based) and runs until the next range starts. */
@@ -57,6 +63,10 @@ export type DocEdit =
   | { type: 'image'; page: number; rect: Rect; image: ImageBytes; opacity?: number }
   /** an image centred on each page as displayed: `scale` is its width as a fraction of the page width (default 0.5) */
   | { type: 'image-watermark'; pages: number[]; image: ImageBytes; scale?: number; opacity?: number; angle?: number }
+  /** remove an annotation or link that is already in the file (with its pop-up note) */
+  | { type: 'remove-annotation'; page: number; match: AnnotationMatch }
+  /** change an existing annotation: its note text, its colour, or (links) where it goes */
+  | { type: 'update-annotation'; page: number; match: AnnotationMatch; contents?: string; color?: Color; target?: { page: number } | { url: string } }
   /** the page numbers viewers show (/PageLabels); an empty list removes them */
   | { type: 'page-labels'; ranges: PageLabelRange[] }
   | { type: 'signature'; page: number; rect: Rect; image?: ImageBytes; typedName?: string; caption?: string }
@@ -85,6 +95,8 @@ export async function applyEdits(pdf: Pdf, edits: DocEdit[], opts: ApplyEditsOpt
       case 'image': drawImageFitted(page(e.page), await embedImage(doc, e.image), e.rect, e.opacity ?? 1); break;
       case 'image-watermark': { const img = await embedImage(doc, e.image); for (const i of e.pages) imageWatermark(page(i), img, e); break; }
       case 'page-labels': writePageLabels(doc, e.ranges, n); break;
+      case 'remove-annotation': removeAnnotation(doc, page(e.page), e.match); break;
+      case 'update-annotation': updateAnnotation(doc, page(e.page), e, n); break;
       case 'signature': await signature(doc, page(e.page), e, fonts); break;
       case 'annotation': await annotate(doc, page(e.page), e.annotation, e.author, fonts); break;
       case 'outline': writeOutline(doc, e.entries); break;
@@ -253,6 +265,66 @@ function imageWatermark(page: PDFPage, img: Awaited<ReturnType<PDFDocument['embe
   const Y = f.height / 2 - ((w / 2) * Math.sin(rad) + (h / 2) * Math.cos(rad));
   const p = f.toUser(X, Y);
   page.drawImage(img, { x: p.x, y: p.y, width: w, height: h, opacity: Math.min(1, Math.max(0.02, o.opacity ?? 0.3)), rotate: degrees(f.rotation + (o.angle ?? 0)) });
+}
+
+/** The annotation on this page with that type and rectangle (to within half a point), and where it is in /Annots. */
+function findAnnotation(doc: PDFDocument, page: PDFPage, m: AnnotationMatch): { dict: PDFDict; index: number; annots: PDFArray } {
+  const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+  let corner: { dict: PDFDict; index: number; annots: PDFArray } | undefined;
+  for (let i = 0; i < (annots?.size() ?? 0); i++) {
+    const a = doc.context.lookup(annots!.get(i));
+    if (!(a instanceof PDFDict) || a.get(PDFName.of('Subtype'))?.toString() !== `/${m.subtype}`) continue;
+    const r = a.lookupMaybe(PDFName.of('Rect'), PDFArray)?.asArray().map((v) => (v instanceof PDFNumber ? v.asNumber() : NaN));
+    if (!r || r.length !== 4) continue;
+    const [x1, y1, x2, y2] = [Math.min(r[0]!, r[2]!), Math.min(r[1]!, r[3]!), Math.max(r[0]!, r[2]!), Math.max(r[1]!, r[3]!)];
+    const [mx1, my1, mx2, my2] = [Math.min(m.rect[0], m.rect[2]), Math.min(m.rect[1], m.rect[3]), Math.max(m.rect[0], m.rect[2]), Math.max(m.rect[1], m.rect[3])];
+    if ([x1 - mx1, y1 - my1, x2 - mx2, y2 - my2].every((d) => Math.abs(d) <= 0.5)) return { dict: a, index: i, annots: annots! };
+    // a sticky note is shown as a fixed-size icon at its top-left corner, and viewers report that icon's box: match the corner
+    if (m.subtype === 'Text' && Math.abs(x1 - mx1) <= 0.5 && Math.abs(y2 - my2) <= 0.5) corner ??= { dict: a, index: i, annots: annots! };
+  }
+  if (corner) return corner;
+  throw new DocEditError(`The ${m.subtype} annotation to change was not found on its page.`, 'NOT_FOUND');
+}
+
+/** Removes an annotation (never a form field's widget) and its pop-up note. */
+function removeAnnotation(doc: PDFDocument, page: PDFPage, m: AnnotationMatch) {
+  if (m.subtype === 'Widget' || m.subtype === 'Popup') throw new DocEditError('Form fields and pop-ups are not removed this way.', 'UNSUPPORTED');
+  const { dict, annots } = findAnnotation(doc, page, m);
+  const popup = dict.get(PDFName.of('Popup'));
+  const keep: PDFObject[] = [];
+  for (let i = 0; i < annots.size(); i++) {
+    const ref = annots.get(i);
+    const d = doc.context.lookup(ref);
+    if (d === dict || (popup && (ref === popup || d === doc.context.lookup(popup)))) continue;
+    keep.push(ref);
+  }
+  if (keep.length) page.node.set(PDFName.of('Annots'), doc.context.obj(keep));
+  else page.node.delete(PDFName.of('Annots'));
+}
+
+/** Changes an annotation's note text and colour, or a link's target. */
+function updateAnnotation(doc: PDFDocument, page: PDFPage, e: Extract<DocEdit, { type: 'update-annotation' }>, pageCount: number) {
+  const { dict } = findAnnotation(doc, page, e.match);
+  if (e.contents !== undefined) {
+    if (e.match.subtype === 'FreeText') throw new DocEditError('The text of a text box is part of its drawing; delete it and add a new one instead.', 'UNSUPPORTED');
+    dict.set(PDFName.of('Contents'), PDFHexString.fromText(e.contents));
+    dict.set(PDFName.of('M'), PDFString.fromDate(new Date()));
+    dict.delete(PDFName.of('RC')); // rich text would otherwise win over the new plain text
+  }
+  if (e.color) dict.set(PDFName.of('C'), doc.context.obj(e.color.map((c) => Math.min(1, Math.max(0, c)))));
+  if (e.target) {
+    if (e.match.subtype !== 'Link') throw new DocEditError('Only links have a target.', 'UNSUPPORTED');
+    dict.delete(PDFName.of('Dest'));
+    if ('url' in e.target) {
+      if (!/^(https?:|mailto:)/i.test(e.target.url)) throw new DocEditError('A link can go to a web or email address only.', 'BAD_LINK');
+      dict.set(PDFName.of('A'), doc.context.obj({ S: 'URI', URI: PDFString.of(e.target.url) }));
+    } else {
+      const p = e.target.page;
+      if (!Number.isInteger(p) || p < 0 || p >= pageCount) throw new PageRangeError(`Page ${p + 1} is outside 1-${pageCount}`);
+      dict.delete(PDFName.of('A'));
+      dict.set(PDFName.of('Dest'), doc.context.obj([doc.getPage(p).ref, PDFName.of('Fit')]));
+    }
+  }
 }
 
 /** Writes /PageLabels: ranges sorted by first page, the first one starting at page 1 (it is added when missing). */

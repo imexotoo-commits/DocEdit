@@ -3,7 +3,7 @@
  * numbers only when saving, so they follow pages through reorders and vanish with deleted pages.
  * Everything here is plain JSON (images as base64) so it can go into undo history and crash recovery.
  */
-import type { AnnotationSpec, Corner, DocEdit, OutlineEntry, MarkSpec, PageLabelStyle } from '@docedit/core';
+import type { AnnotationMatch, AnnotationSpec, Corner, DocEdit, OutlineEntry, MarkSpec, PageLabelStyle } from '@docedit/core';
 import type { PageItem } from './model.js';
 
 export type PageScope = 'all' | string[];
@@ -14,6 +14,10 @@ export type PendingEdit =
   | { id: string; type: 'fill'; values: Record<string, string | boolean | string[]> }
   | { id: string; type: 'watermark'; pages: PageScope; text: string; size?: number; opacity?: number; angle?: number; color?: [number, number, number] }
   | { id: string; type: 'image-watermark'; pages: PageScope; image: Base64Image; scale?: number; opacity?: number; angle?: number }
+  /** an annotation or link already in the file, to be removed when saving */
+  | { id: string; type: 'remove-annotation'; pageId: string; match: AnnotationMatch; label: string }
+  /** an annotation or link already in the file, changed when saving */
+  | { id: string; type: 'update-annotation'; pageId: string; match: AnnotationMatch; label: string; contents?: string; target?: { url: string } | { pageId: string } }
   /** page numbering ranges; each starts at a page (by id, so it follows that page) */
   | { id: string; type: 'page-labels'; ranges: PageLabelSpec[] }
   | { id: string; type: 'furniture'; pages: PageScope; items: Array<{ position: Corner; text: string }>; size?: number; margin?: number; startPage?: number; bates?: { prefix?: string; start?: number; digits?: number; suffix?: string } }
@@ -61,6 +65,15 @@ export function resolveEdits(pages: PageItem[], edits: PendingEdit[], outline: O
       case 'furniture': { const p = scope(e.pages); if (p.length) out.push({ type: 'furniture', pages: p, items: e.items, size: e.size, margin: e.margin, startPage: e.startPage, bates: e.bates }); break; }
       case 'image-watermark': { const p = scope(e.pages); if (p.length) out.push({ type: 'image-watermark', pages: p, image: { bytes: b64ToBytes(e.image.base64), format: e.image.format }, scale: e.scale, opacity: e.opacity, angle: e.angle }); break; }
       case 'page-labels': out.push({ type: 'page-labels', ranges: resolveLabels(e.ranges, index) }); break;
+      case 'remove-annotation': { const i = index.get(e.pageId); if (i !== undefined) out.push({ type: 'remove-annotation', page: i, match: e.match }); break; }
+      case 'update-annotation': {
+        const i = index.get(e.pageId);
+        if (i === undefined) break;
+        const target = !e.target ? undefined : 'url' in e.target ? { url: e.target.url } : index.has(e.target.pageId) ? { page: index.get(e.target.pageId)! } : undefined;
+        if (e.target && !target) break; // its target page was deleted
+        out.push({ type: 'update-annotation', page: i, match: e.match, contents: e.contents, target });
+        break;
+      }
       case 'signature': {
         const i = index.get(e.pageId);
         if (i !== undefined) out.push({ type: 'signature', page: i, rect: e.rect, typedName: e.typedName, caption: e.caption, image: e.image ? { bytes: b64ToBytes(e.image.base64), format: e.image.format } : undefined });

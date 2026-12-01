@@ -472,7 +472,7 @@ function registerIpc() {
   });
   ipcMain.handle('docedit:save-split', (e, req: SplitRequest) => saveSplit(BrowserWindow.fromWebContents(e.sender), req));
   ipcMain.handle('docedit:print', (e, req: PrintRequest) => printPages(BrowserWindow.fromWebContents(e.sender), req));
-  ipcMain.handle('docedit:pick-files', (e, kind: unknown) => pickFiles(BrowserWindow.fromWebContents(e.sender), kind === 'text' || kind === 'office' || kind === 'certificate' ? kind : 'images'));
+  ipcMain.handle('docedit:pick-files', (e, kind: unknown) => pickFiles(BrowserWindow.fromWebContents(e.sender), kind === 'text' || kind === 'office' || kind === 'certificate' || kind === 'formdata' ? kind : 'images'));
   ipcMain.handle('docedit:cert-sign', async (_e, req: { pdf: Uint8Array; p12Path: string; password: string; reason?: string; location?: string; page: number; rect?: { x: number; y: number; width: number; height: number } }) => {
     try {
       const signer = await signerFromPkcs12(await readApproved(String(req.p12Path), 1024 * 1024), String(req.password ?? ''));

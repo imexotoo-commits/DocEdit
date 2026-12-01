@@ -17,9 +17,13 @@ interface Props {
   onChange(name: string, value: string | boolean | string[]): void;
   onReveal(field: FormField): void;
   onSaveFlattened(): void;
+  /** export the current values (JSON, CSV or XFDF) */
+  onExportData(format: 'json' | 'csv' | 'xfdf'): void;
+  /** fill the fields from a JSON, CSV or XFDF file */
+  onImportData(): void;
 }
 
-export function FormsPanel({ form, pending, onChange, onReveal, onSaveFlattened }: Props) {
+export function FormsPanel({ form, pending, onChange, onReveal, onSaveFlattened, onExportData, onImportData }: Props) {
   if (!form) return <div className="panel-empty">Reading form…</div>;
   const fillable = form.fields.filter((f) => f.type !== 'signature' && f.type !== 'button' && f.type !== 'other');
   return (
@@ -32,6 +36,13 @@ export function FormsPanel({ form, pending, onChange, onReveal, onSaveFlattened 
       {fillable.length > 0 && (
         <div className="forms-footer">
           <button onClick={onSaveFlattened} title="Save a copy where the fields become plain page content">Save flattened copy…</button>
+          <div className="row small">
+            <button onClick={onImportData} title="Fill the fields from a JSON, CSV or XFDF file">Import data…</button>
+            <span>Export data as</span>
+            <button onClick={() => onExportData('json')} title="Field names and values as JSON">JSON</button>
+            <button onClick={() => onExportData('csv')} title="One row per field, for spreadsheets">CSV</button>
+            <button onClick={() => onExportData('xfdf')} title="The standard exchange format for PDF form data">XFDF</button>
+          </div>
         </div>
       )}
     </div>

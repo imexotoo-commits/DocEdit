@@ -1,4 +1,5 @@
-import { pageLabelFor } from '@docedit/core';
+import { toScreenRect } from './textGeometry.js';
+import { exportFormData, matchFormData, pageLabelFor, parseFormData, type FieldInfo, type FormDataFormat } from '@docedit/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { MenuCommand, OpenedFile, RecentFile, RecoverySummary, SavedSignature } from '../shared/api.js';
 import { RecoveryDialog } from './RecoveryDialog.js';
@@ -15,7 +16,7 @@ import { NewDocumentDialog, type NewKind } from './NewDocumentDialog.js';
 import { PrintDialog } from './PrintDialog.js';
 import { CropDialog, SplitDialog } from './OrganizeDialogs.js';
 import { FurnitureDialog, PropertiesDialog, type Meta, PageLabelsDialog } from './ContentDialogs.js';
-import { ChangesPanel } from './ChangesPanel.js';
+import { ChangesPanel, existingKind, type ExistingAnnotation } from './ChangesPanel.js';
 import { BookmarksEditor } from './BookmarksEditor.js';
 import { FormsPanel, loadForm, type FormInfo } from './FormsPanel.js';
 import { FormLayer } from './FormLayer.js';
@@ -855,6 +856,99 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     }, merge);
   }
 
+  // ---------- annotations and links already in the file ----------
+  const [fileAnnots, setFileAnnots] = useState<Map<string, Array<Omit<ExistingAnnotation, 'pageId' | 'key'>>>>(new Map());
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const found = new Map<string, Array<Omit<ExistingAnnotation, 'pageId' | 'key'>>>();
+      for (const [s, src] of loaded.entries()) {
+        for (let i = 0; i < src.pages.length; i++) {
+          const list = await (await src.doc.getPage(i + 1)).getAnnotations({ intent: 'display' }).catch(() => [] as never[]);
+          const keep = (list as Array<Record<string, unknown>>).filter((a) => typeof a.subtype === 'string' && !['Widget', 'Popup'].includes(a.subtype as string) && Array.isArray(a.rect));
+          if (!keep.length) continue;
+          found.set(`${s}:${i}`, await Promise.all(keep.map(async (a) => {
+            const dest = a.dest;
+            let destPage: number | undefined;
+            try {
+              const d = typeof dest === 'string' ? await src.doc.getDestination(dest) : Array.isArray(dest) ? dest : null;
+              if (d && d[0] && typeof d[0] === 'object') destPage = await src.doc.getPageIndex(d[0] as never);
+            } catch { /* a destination pdf.js cannot resolve */ }
+            return { subtype: a.subtype as string, rect: (a.rect as number[]).slice(0, 4) as [number, number, number, number], contents: String((a.contentsObj as { str?: string } | undefined)?.str ?? ''), url: typeof a.url === 'string' ? a.url : undefined, destPage };
+          })));
+        }
+      }
+      if (live) setFileAnnots(found);
+    })();
+    return () => { live = false; };
+  }, [loaded]);
+  const sameMatch = (a: { subtype: string; rect: number[] }, b: { subtype: string; rect: number[] }) => a.subtype === b.subtype && a.rect.every((v, k) => Math.abs(v - b.rect[k]!) < 0.01);
+  /** the file's annotations on the editor's pages, without those already marked for deletion */
+  const existingAnnots = useMemo(() => {
+    const removed = edits.filter((e) => e.type === 'remove-annotation') as Array<Extract<PendingEdit, { type: 'remove-annotation' }>>;
+    return pages.flatMap((p) => (p.kind !== 'page' ? [] : (fileAnnots.get(`${p.source}:${p.page}`) ?? [])
+      .filter((a) => !removed.some((r) => r.pageId === p.id && sameMatch(r.match, a)))
+      .map((a, k) => ({ ...a, pageId: p.id, key: `${p.id}:${a.subtype}:${k}` }))));
+  }, [pages, fileAnnots, edits]);
+  function removeExisting(a: ExistingAnnotation) {
+    updateEdits((list) => [...list.filter((e) => !(e.type === 'update-annotation' && e.pageId === a.pageId && sameMatch(e.match, a))),
+      { id: newId(), type: 'remove-annotation', pageId: a.pageId, match: { subtype: a.subtype, rect: a.rect }, label: existingKind(a.subtype) }]);
+  }
+  function editExisting(a: ExistingAnnotation) {
+    const put = (change: { contents?: string; target?: { url: string } | { pageId: string } }) => updateEdits((list) => [
+      ...list.filter((e) => !(e.type === 'update-annotation' && e.pageId === a.pageId && sameMatch(e.match, a))),
+      { id: newId(), type: 'update-annotation', pageId: a.pageId, match: { subtype: a.subtype, rect: a.rect }, label: existingKind(a.subtype), ...change },
+    ]);
+    if (a.subtype === 'Link' && a.url !== undefined) {
+      setPrompt({ title: 'Edit link', label: 'Web or email address', initial: a.url, onOk: (v) => { const u = v.trim(); if (!/^(https?:\/\/|mailto:)/i.test(u)) return 'Enter an address starting with https://, http:// or mailto:'; put({ target: { url: u } }); return null; } });
+    } else if (a.subtype === 'Link') {
+      setPrompt({ title: 'Edit link', label: `Go to page (1-${pages.length})`, initial: a.destPage !== undefined ? String(a.destPage + 1) : '', onOk: (v) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > pages.length) return `Enter a page from 1 to ${pages.length}.`; put({ target: { pageId: pages[n - 1]!.id } }); return null; } });
+    } else {
+      setPrompt({ title: `Edit ${existingKind(a.subtype).toLowerCase()}`, label: 'Comment', initial: a.contents, multiline: true, onOk: (v) => { put({ contents: v }); return null; } });
+    }
+  }
+  function showExisting(a: ExistingAnnotation) {
+    const i = pages.findIndex((p) => p.id === a.pageId);
+    if (i >= 0) viewer.current?.scrollToRect(i, { x: Math.min(a.rect[0], a.rect[2]), y: Math.min(a.rect[1], a.rect[3]), width: Math.abs(a.rect[2] - a.rect[0]), height: Math.abs(a.rect[3] - a.rect[1]) });
+  }
+
+  /** Exports the fields' current values, pending changes included. */
+  async function exportData(format: FormDataFormat) {
+    if (!editor) return;
+    try {
+      const fields = (await window.docedit.listFormFields(await currentBytes())) as FieldInfo[];
+      const text = exportFormData(fields, format, editor.title);
+      const base = editor.title.replace(/\.pdf$/i, '');
+      const res = await window.docedit.saveExport({ kind: format, files: [{ name: `${base} (form data).${format}`, bytes: new TextEncoder().encode(text) }] });
+      if (res.ok) setNotice({ kind: 'info', text: `Form data saved to ${res.paths[0]}.` });
+      else if (!res.cancelled) setNotice({ kind: 'error', text: res.message });
+    } catch (e) { setNotice({ kind: 'error', text: errText(e) }); }
+  }
+
+  /** Fills the fields from a JSON, CSV or XFDF file, as one change that Undo takes back. */
+  async function importData() {
+    if (!editor) return;
+    try {
+      const picked = await window.docedit.pickFiles('formdata');
+      if (!picked?.[0]) return;
+      const data = parseFormData(await window.docedit.readTextFile(picked[0].path));
+      const { values, unknown, rejected } = matchFormData((await window.docedit.listFormFields(await currentBytes())) as FieldInfo[], data);
+      const n = Object.keys(values).length;
+      if (n) updateEdits((list) => {
+        const i = list.findIndex((e) => e.type === 'fill');
+        if (i < 0) return [...list, { id: newId(), type: 'fill', values }];
+        const e = list[i] as Extract<PendingEdit, { type: 'fill' }>;
+        return list.map((x, k) => (k === i ? { ...e, values: { ...e.values, ...values } } : x));
+      });
+      const notes = [
+        `Filled ${n} field${n === 1 ? '' : 's'} from ${picked[0].name}.`,
+        unknown.length ? `${unknown.length} name${unknown.length === 1 ? '' : 's'} matched no field here (${unknown.slice(0, 5).join(', ')}${unknown.length > 5 ? ', …' : ''}).` : '',
+        rejected.length ? `${rejected.length} value${rejected.length === 1 ? ' was' : 's were'} not used: read-only, or not one of the field's choices (${rejected.slice(0, 5).join(', ')}).` : '',
+      ].filter(Boolean).join(' ');
+      setNotice({ kind: n ? 'info' : 'error', text: notes });
+    } catch (e) { setNotice({ kind: 'error', text: errText(e) }); }
+  }
+
   function revealField(name: string) {
     const f = form?.fields.find((x) => x.name === name);
     if (!f) return;
@@ -1332,8 +1426,9 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
               // the question is asked by the main process, which reads the certificate itself
               onTrust={(r) => { const c = r.certificate; if (c) void window.docedit.trustCertificate(c.der, true).then((ok) => { if (ok) verifyNow.current(); }); }}
               onUntrust={(r) => { if (r.certificate) void window.docedit.trustCertificate(r.certificate.der, false).then(() => verifyNow.current()); }} />}
-            {tab === 'forms' && <FormsPanel form={form} pending={pendingValues} onChange={setFieldValue} onReveal={(f) => revealField(f.name)} onSaveFlattened={() => void saveFlattened()} />}
-            {tab === 'changes' && <ChangesPanel edits={edits} pages={pages} selected={selectedEdit} onSelect={revealEdit} onEditText={editText} onDelete={(e) => removeEdit(e.id)} />}
+            {tab === 'forms' && <FormsPanel form={form} pending={pendingValues} onChange={setFieldValue} onReveal={(f) => revealField(f.name)} onSaveFlattened={() => void saveFlattened()} onExportData={(f) => void exportData(f)} onImportData={() => void importData()} />}
+            {tab === 'changes' && <ChangesPanel edits={edits} pages={pages} selected={selectedEdit} onSelect={revealEdit} onEditText={editText} onDelete={(e) => removeEdit(e.id)}
+              existing={existingAnnots} onShowExisting={showExisting} onEditExisting={editExisting} onRemoveExisting={removeExisting} />}
             {tab === 'search' && <SearchPanel ref={searchInput} search={search} pageLabel={pageLabel} onGo={goHit} onMarkAll={markSearchHits} />}
             {tab === 'pages' && <div className="sidebar-head">{selection.size > 1 ? `${selection.size} pages selected` : `${pages.length} page${pages.length === 1 ? '' : 's'}`}</div>}
             {tab === 'pages' && <Thumbnails
@@ -1361,6 +1456,11 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
                 fieldMarks={tool !== 'select' && item.kind === 'page' && item.source === 0 && form ? form.fields.filter((f) => f.page === item.page && f.name in pendingValues).map((f) => ({ name: f.name, rect: { x: f.rect[0], y: f.rect[1], width: f.rect[2] - f.rect[0], height: f.rect[3] - f.rect[1] }, value: pendingValues[f.name]! })) : undefined}
                 onFieldClick={(name) => { setTab('forms'); requestAnimationFrame(() => (document.querySelector(`[data-field="${CSS.escape(name)}"] input, [data-field="${CSS.escape(name)}"] select, [data-field="${CSS.escape(name)}"] textarea`) as HTMLElement | null)?.focus()); }}
                 selectedEdit={selectedEdit} onSelectEdit={setSelectedEdit} onDrawn={(d) => drawn(item.id, d)} />
+              {/* annotations of the file marked for deletion: covered until the document is saved */}
+              {(edits.filter((e) => e.type === 'remove-annotation' && e.pageId === item.id) as Array<Extract<PendingEdit, { type: 'remove-annotation' }>>).map((e) => {
+                const r = toScreenRect({ x: Math.min(e.match.rect[0], e.match.rect[2]), y: Math.min(e.match.rect[1], e.match.rect[3]), width: Math.abs(e.match.rect[2] - e.match.rect[0]), height: Math.abs(e.match.rect[3] - e.match.rect[1]) }, view, rotation, scale);
+                return <div key={e.id} className="annot-removed" title={`${e.label} will be deleted when you save`} style={{ left: r.x, top: r.y, width: Math.max(r.width, 14), height: Math.max(r.height, 14) }} />;
+              })}
               {tool === 'select' && item.kind === 'page' && item.source === 0 && form && (
                 <FormLayer fields={form.fields} page={item.page} view={view} rotation={rotation} scale={scale} pending={pendingValues} onChange={setFieldValue} />
               )}

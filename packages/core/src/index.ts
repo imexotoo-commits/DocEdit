@@ -7,10 +7,11 @@ export { addTextWatermark, addPageNumbers, placeImage, type WatermarkOptions, ty
 export { addVisualSignature, type VisualSignature } from './sign.js';
 export { signPdf, verifySignatures, createCmsSigner, type Signer, type CryptoSignOptions, type SignatureReport, type CertificateInfo, type VerifyOptions } from './signature.js';
 export { listFormFields, fillFormFields, flattenForm, type FieldInfo, type FieldKind } from './forms.js';
+export { exportFormData, parseFormData, matchFormData, detectFormDataFormat, type FormDataFormat, type FormValue } from './formdata.js';
 export { extractText, findText, type TextMatch, type FindOptions, type TextOptions } from './text.js';
 export { findRedactionMarks, applyRedactions, verifyRedaction, pruneUnreachable, checkRedactionCoverage, type RedactionMark, type RedactOptions, type CoverageProblem } from './redact.js';
 export { createBlankPdf, imagesToPdf, textToPdf, detectImage, jpegOrientation, PAPER, UnsupportedImageError, type ImagesToPdfOptions, type TextToPdfOptions, type TextToPdfResult } from './create.js';
 export type { Rasterizer, RasterPage } from './render.js';
-export { applyEdits, displayFrame, formatBates, pageLabelFor, wrapText, type DocEdit, type AnnotationSpec, type MarkSpec, type OutlineEntry, type FurnitureText, type Corner, type ApplyEditsOptions, type PageLabelRange, type PageLabelStyle } from './edit.js';
+export { applyEdits, displayFrame, formatBates, pageLabelFor, wrapText, type DocEdit, type AnnotationSpec, type MarkSpec, type OutlineEntry, type FurnitureText, type Corner, type ApplyEditsOptions, type PageLabelRange, type PageLabelStyle, type AnnotationMatch } from './edit.js';
 export { inspectDocument, sanitizeDocument, countRevisions, type HiddenCategory, type InspectionItem } from './sanitize.js';
 export { isEncrypted, decryptPdf, protectPdf, type ProtectOptions, type Permissions } from './security.js';

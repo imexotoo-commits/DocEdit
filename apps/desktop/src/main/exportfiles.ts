@@ -5,7 +5,7 @@ import { ask } from './prompt.js';
 import { writeBatch } from './exportwrite.js';
 import { writeFileSafely } from './files.js';
 
-export interface ExportRequest { files: Array<{ name: string; bytes: Uint8Array }>; kind: 'docx' | 'txt' | 'png' | 'jpg' }
+export interface ExportRequest { files: Array<{ name: string; bytes: Uint8Array }>; kind: 'docx' | 'txt' | 'png' | 'jpg' | 'json' | 'csv' | 'xfdf' }
 export type ExportResult = { ok: true; paths: string[] } | { ok: false; cancelled: true } | { ok: false; cancelled: false; message: string; /** files written before the failure */ paths?: string[] };
 
 const FILTERS: Record<ExportRequest['kind'], Electron.FileFilter> = {
@@ -13,6 +13,9 @@ const FILTERS: Record<ExportRequest['kind'], Electron.FileFilter> = {
   txt: { name: 'Text file', extensions: ['txt'] },
   png: { name: 'PNG image', extensions: ['png'] },
   jpg: { name: 'JPEG image', extensions: ['jpg', 'jpeg'] },
+  json: { name: 'Form data (JSON)', extensions: ['json'] },
+  csv: { name: 'Form data (CSV)', extensions: ['csv'] },
+  xfdf: { name: 'Form data (XFDF)', extensions: ['xfdf'] },
 };
 
 /** Never trust a name from the page: a plain file name, no folders, no reserved characters. */
