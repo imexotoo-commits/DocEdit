@@ -243,6 +243,7 @@ function buildMenu() {
         { label: 'Properties…', accelerator: 'CmdOrCtrl+Shift+P', click: send('properties') },
         { label: 'Headers, Footers and Watermark…', click: send('furniture') },
         { label: 'Page Labels…', click: send('page-labels') },
+        { label: 'Make Searchable (Recognise Text)…', click: send('ocr') },
         { label: 'Remove Hidden Information…', click: send('sanitize') },
         { label: 'Password Protection…', click: send('protect') },
         { label: 'Sign with Certificate…', click: send('cert-sign') },
@@ -500,6 +501,11 @@ function registerIpc() {
   onSafe('docedit:cancel-convert', (e) => cancelConversion(e.sender.id));
   ipcMain.handle('docedit:read-text', (_e, path: string) => readTextFile(String(path)));
   ipcMain.handle('docedit:list-fields', (_e, pdf: Uint8Array) => core.listFormFields(pdf));
+  // text recognition of one page image, in the document worker; only an image and a known language get through
+  ipcMain.handle('docedit:ocr-image', (_e, image: unknown, lang: unknown) => {
+    if (!(image instanceof Uint8Array) || image.length > 200 * 1024 * 1024) throw new Error('That is not an image of a page.');
+    return core.ocrImage(image, lang === undefined ? 'eng' : (String(lang) as 'eng'));
+  });
   ipcMain.handle('docedit:read-image', (_e, path: string) => readImage(String(path)));
   ipcMain.handle('docedit:signatures-list', () => signatures.list());
   ipcMain.handle('docedit:signatures-save', (_e, sig) => signatures.save(sig));

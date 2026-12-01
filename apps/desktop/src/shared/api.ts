@@ -82,7 +82,7 @@ export type MenuCommand =
   | 'rotate-left' | 'rotate-right' | 'delete-pages' | 'duplicate-pages' | 'insert-blank' | 'crop' | 'extract' | 'split'
   | 'properties' | 'furniture' | 'sanitize' | 'protect' | 'cert-sign'
   | 'save-then-close-window' | 'settings' | 'export' | 'new-scan' | 'new-tab' | 'next-tab' | 'prev-tab'
-  | 'layout-continuous' | 'layout-single' | 'layout-two' | 'layout-two-cover' | 'page-labels';
+  | 'layout-continuous' | 'layout-single' | 'layout-two' | 'layout-two-cover' | 'page-labels' | 'ocr';
 
 export interface DocEditApi {
   /** Shows the native open dialog. Resolves null when cancelled. */
@@ -135,6 +135,8 @@ export interface DocEditApi {
   readTextFile(path: string): Promise<string>;
   /** Form fields as the core library sees them (names, kinds, values, choices). */
   listFormFields(pdf: Uint8Array): Promise<Array<{ name: string; kind: string; value: string | boolean | string[] | null; options?: string[]; readOnly: boolean }>>;
+  /** Recognises the words of a page image (PNG or JPEG, about 300 dpi), in the document worker. */
+  ocrImage(image: Uint8Array, lang?: 'eng'): Promise<Array<{ text: string; left: number; top: number; width: number; height: number; conf: number; line: string }>>;
   /** A picked JPEG/PNG as base64 (for signatures and stamps). */
   readImage(path: string): Promise<{ base64: string; format: 'png' | 'jpg' }>;
   signaturesList(): Promise<SavedSignature[]>;

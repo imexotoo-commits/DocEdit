@@ -26,6 +26,15 @@ for (const d of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) {
 }
 bundled.add(join(pdfjsDir, 'build', 'pdf.worker.min.mjs'));
 
+// Text recognition (OCR): the Tesseract engine as WebAssembly and the English model, next to the document worker.
+const ocrDir = join(root, 'dist/main/ocr');
+mkdirSync(ocrDir, { recursive: true });
+const coreDir = dirname(require.resolve('tesseract.js-core/package.json'));
+for (const f of ['tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm']) { cpSync(join(coreDir, f), join(ocrDir, f)); bundled.add(join(coreDir, f)); }
+const engData = join(dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int', 'eng.traineddata.gz');
+cpSync(engData, join(ocrDir, 'eng.traineddata.gz'));
+bundled.add(engData);
+
 // The font used when creating PDFs from text (DejaVu Sans: Bitstream Vera licence + public domain).
 const fontSrc = join(dirname(require.resolve('dejavu-fonts-ttf/package.json')), 'ttf', 'DejaVuSans.ttf');
 mkdirSync(join(root, 'dist/main/fonts'), { recursive: true });
@@ -53,7 +62,11 @@ const results = await Promise.all([
 ]);
 for (const r of results) for (const input of Object.keys(r.metafile.inputs)) bundled.add(resolve(root, input));
 
-writeFileSync(join(root, 'dist/THIRD-PARTY-NOTICES.txt'), notices(bundled));
+// the OCR model is data from the Tesseract project's tessdata_best (its npm wrapper package is MIT and carries no copy)
+const modelNotice = `${'='.repeat(78)}\nTesseract English model (eng.traineddata, tessdata_best integer) — Apache-2.0\n${'='.repeat(78)}\n` +
+  'Copyright Google LLC and the Tesseract OCR contributors. Licensed under the Apache License, Version 2.0; the licence\n' +
+  'text is reproduced in the tesseract.js-core section above. Source: https://github.com/tesseract-ocr/tessdata_best\n';
+writeFileSync(join(root, 'dist/THIRD-PARTY-NOTICES.txt'), notices(bundled) + '\n' + modelNotice);
 console.log('desktop build ok');
 
 /** One section per third-party package found in the bundles, with its licence file(s). */

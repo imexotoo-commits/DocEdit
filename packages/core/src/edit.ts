@@ -11,6 +11,7 @@ import {
   appendBezierCurve, beginText, closePath, degrees, endText, fill, lineTo, moveTo, popGraphicsState, pushGraphicsState,
   rgb, setFillingRgbColor, setFontAndSize, setGraphicsState, setLineWidth, setStrokingRgbColor, showText, stroke,
   PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, LineCapStyle, PDFDict, type PDFObject,
+  setTextRenderingMode, TextRenderingMode, setCharacterSqueeze, setTextMatrix,
 } from '@cantoo/pdf-lib';
 import fontkit from '@cantoo/fontkit';
 import { loadDoc, saveDoc } from './document.js';
@@ -44,6 +45,9 @@ export interface OutlineEntry { title: string; /** 0-based page index */ page: n
  */
 export interface AnnotationMatch { subtype: string; rect: [number, number, number, number] }
 
+/** A recognised word for a searchable text layer: its box in user space, and the direction its text runs (0, 90, 180, 270). */
+export interface OcrTextWord { text: string; rect: Rect; angle: 0 | 90 | 180 | 270 }
+
 /** How a range of pages is numbered: D 1 2 3, R I II III, r i ii iii, A A B C, a a b c, or none (prefix only). */
 export type PageLabelStyle = 'D' | 'R' | 'r' | 'A' | 'a' | null;
 /** A numbering range that starts at a page (0-based) and runs until the next range starts. */
@@ -63,6 +67,8 @@ export type DocEdit =
   | { type: 'image'; page: number; rect: Rect; image: ImageBytes; opacity?: number }
   /** an image centred on each page as displayed: `scale` is its width as a fraction of the page width (default 0.5) */
   | { type: 'image-watermark'; pages: number[]; image: ImageBytes; scale?: number; opacity?: number; angle?: number }
+  /** an invisible text layer over a scanned page (from OCR), so its words can be searched, selected and copied */
+  | { type: 'text-layer'; page: number; words: OcrTextWord[] }
   /** remove an annotation or link that is already in the file (with its pop-up note) */
   | { type: 'remove-annotation'; page: number; match: AnnotationMatch }
   /** change an existing annotation: its note text, its colour, or (links) where it goes */
@@ -95,6 +101,7 @@ export async function applyEdits(pdf: Pdf, edits: DocEdit[], opts: ApplyEditsOpt
       case 'image': drawImageFitted(page(e.page), await embedImage(doc, e.image), e.rect, e.opacity ?? 1); break;
       case 'image-watermark': { const img = await embedImage(doc, e.image); for (const i of e.pages) imageWatermark(page(i), img, e); break; }
       case 'page-labels': writePageLabels(doc, e.ranges, n); break;
+      case 'text-layer': await textLayer(page(e.page), e.words, fonts); break;
       case 'remove-annotation': removeAnnotation(doc, page(e.page), e.match); break;
       case 'update-annotation': updateAnnotation(doc, page(e.page), e, n); break;
       case 'signature': await signature(doc, page(e.page), e, fonts); break;
@@ -265,6 +272,39 @@ function imageWatermark(page: PDFPage, img: Awaited<ReturnType<PDFDocument['embe
   const Y = f.height / 2 - ((w / 2) * Math.sin(rad) + (h / 2) * Math.cos(rad));
   const p = f.toUser(X, Y);
   page.drawImage(img, { x: p.x, y: p.y, width: w, height: h, opacity: Math.min(1, Math.max(0.02, o.opacity ?? 0.3)), rotate: degrees(f.rotation + (o.angle ?? 0)) });
+}
+
+/**
+ * Invisible text (rendering mode 3) over the words of a scanned page: each word set at the height of its box and
+ * squeezed or stretched to its width, along the direction its text runs, so searching, selecting and copying find it
+ * where it is shown. Characters the standard font cannot encode use the embedded Unicode font.
+ */
+async function textLayer(page: PDFPage, words: OcrTextWord[], fonts: FontCache) {
+  const clean = words.filter((w) => w.text.trim() && [w.rect.x, w.rect.y, w.rect.width, w.rect.height].every(Number.isFinite) && w.rect.width > 0 && w.rect.height > 0 && [0, 90, 180, 270].includes(w.angle));
+  if (!clean.length) return;
+  const font = await fonts.get(clean.map((w) => w.text).join(' '));
+  const key = page.node.newFontDictionary(font.name, font.ref);
+  const ops: PDFOperator[] = [pushGraphicsState(), beginText(), setTextRenderingMode(TextRenderingMode.Invisible)];
+  for (const w of clean) {
+    const { x, y, width, height } = w.rect;
+    // the word's box measured along its text: run length, and height across it
+    const turned = w.angle === 90 || w.angle === 270;
+    const run = turned ? height : width, across = turned ? width : height;
+    const size = across * 0.85;
+    const natural = font.widthOfTextAtSize(w.text, size);
+    // baseline a little above the box's lower edge (as the text runs), at its start
+    const lift = across * 0.18;
+    const [ox, oy] = w.angle === 0 ? [x, y + lift] : w.angle === 90 ? [x + width - lift, y] : w.angle === 180 ? [x + width, y + height - lift] : [x + lift, y + height];
+    const r = (w.angle * Math.PI) / 180;
+    ops.push(
+      setFontAndSize(key, size),
+      setCharacterSqueeze(natural > 0 ? Math.min(400, Math.max(10, (run / natural) * 100)) : 100),
+      setTextMatrix(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), ox, oy),
+      showText(font.encodeText(w.text)),
+    );
+  }
+  ops.push(endText(), popGraphicsState());
+  page.pushOperators(...ops);
 }
 
 /** The annotation on this page with that type and rectangle (to within half a point), and where it is in /Annots. */

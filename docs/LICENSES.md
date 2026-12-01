@@ -7,6 +7,8 @@
 |---|---|---|---|
 | @cantoo/pdf-lib | 2.11.1 | MIT | read/write/modify PDF structure, encryption (maintained fork of pdf-lib 1.17.1, which it replaced on 2026-11-12). Pulls tslib (0BSD), culori, fflate, node-html-better-parser (MIT). |
 | pdfjs-dist | 6.5.438 | Apache-2.0 | page rendering and text (the apps, the extension, and the Node legacy build in the core) |
+| tesseract.js-core | 7.0.0 | Apache-2.0 | text recognition (OCR) in the desktop app: the Tesseract engine and Leptonica compiled to WebAssembly (`tesseract-core-simd-lstm`), run in the document worker |
+| Tesseract English model (`eng.traineddata`, tessdata_best integer, via @tesseract.js-data/eng 1.0.0) | 4.0.0 | Apache-2.0 (model); MIT (package) | the English language data for OCR, shipped with the app |
 | OpenJPEG (in pdfjs-dist, `wasm/openjpeg.wasm`) | 6.5.438 | BSD-2-Clause | JPEG 2000 images (scans); pdf.js 6 draws them only through this decoder |
 | PDFium JBIG2 decoder (in pdfjs-dist, `wasm/jbig2.wasm`) | 6.5.438 | BSD-3-Clause | JBIG2 images (scans) |
 | qcms (in pdfjs-dist, `wasm/qcms_bg.wasm`) | 6.5.438 | MIT | colour profile conversion |

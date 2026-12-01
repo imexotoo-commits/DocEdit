@@ -74,7 +74,7 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | Create PDF from HTML / virtual printer | ⬜ | P2 | separate projects |
 | Export to Word, text, images | ✅ | P1 | Export dialog: .docx rebuilt from the page text (paragraphs, headings, page breaks; pages without text as pictures; layout, columns and tables approximated), .txt, PNG/JPEG per page. Own ZIP/.docx writer, no dependency. |
 | Scan to PDF | 🟡 | P1 | Windows scanning (WIA), offered (start screen and File › New) only when Windows sees a scanner, checked in the background after start-up and when the app comes back to the front: scanners and multifunction printers Windows sees, flatbed or feeder, colour/greyscale/black and white, 150–600 dpi, pages collected then made into a PDF. Device listing tested; real scans to be tested on hardware. |
-| OCR scanned pages (searchable text layer) | ⬜ | P1 | candidates: Tesseract (Apache-2.0) |
+| OCR scanned pages (searchable text layer) | ✅ | P1 | Document › Make Searchable: the Tesseract engine (WebAssembly, Apache-2.0) with the English model, shipped with the app and run in the document worker; nothing is uploaded. Pages without text (or all, or the current page) are rendered at 300 dpi, recognised, and an invisible text layer is written over each word when saving, lined up on rotated and cropped pages. Other languages, deskew ⬜. |
 | PDF/A, PDF/UA (accessibility) checks and tagging | ⬜ | P2 | |
 
 ## Platform

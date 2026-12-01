@@ -1,4 +1,5 @@
 import { toScreenRect } from './textGeometry.js';
+import { OcrDialog } from './OcrDialog.js';
 import { exportFormData, matchFormData, pageLabelFor, parseFormData, type FieldInfo, type FormDataFormat } from '@docedit/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { MenuCommand, OpenedFile, RecentFile, RecoverySummary, SavedSignature } from '../shared/api.js';
@@ -150,7 +151,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   const changeSettings = (patch: Partial<Settings>) => { setSettingsState((s) => ({ ...s, ...patch })); void window.docedit.setSettings(patch).then(setSettingsState); };
   const [printing, setPrinting] = useState(false);
   const [creating, setCreating] = useState<NewKind | null>(null);
-  const [organizing, setOrganizing] = useState<'crop' | 'split' | 'properties' | 'furniture' | 'labels' | 'sanitize' | 'protect' | 'cert-sign' | null>(null);
+  const [organizing, setOrganizing] = useState<'crop' | 'split' | 'properties' | 'furniture' | 'labels' | 'ocr' | 'sanitize' | 'protect' | 'cert-sign' | null>(null);
   const [sigReports, setSigReports] = useState<SignatureReport[] | null>(null);
   const [fileMeta, setFileMeta] = useState<Meta>({ title: '', author: '', subject: '', keywords: '' });
   const confirm = useConfirm();
@@ -1203,6 +1204,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     'split': () => setOrganizing('split'),
     'properties': () => setOrganizing('properties'),
     'page-labels': () => setOrganizing('labels'),
+    'ocr': () => setOrganizing('ocr'),
     'furniture': () => setOrganizing('furniture'),
     'sanitize': () => setOrganizing('sanitize'),
     'protect': () => setOrganizing('protect'),
@@ -1386,6 +1388,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
               <ToolButton icon="info" label="Properties" title="Title, author, subject, keywords" onClick={() => setOrganizing('properties')} />
               <ToolButton icon="headerFooter" label="Header/Footer" title="Headers, footers, page numbers, Bates numbers, watermark" onClick={() => setOrganizing('furniture')} />
               <ToolButton icon="info" label="Page labels" title="Page numbering shown in readers: i, ii, iii… then 1, 2, 3, prefixes" onClick={() => setOrganizing('labels')} />
+              <ToolButton icon="search" label="Make searchable" title="Recognise the text of scanned pages (OCR) so it can be searched and copied" onClick={() => setOrganizing('ocr')} />
             </div>
             <div className="group">
               <ToolButton icon="export" label="Export" title="Save as Word, text or images" onClick={() => setExporting(true)} />
@@ -1554,6 +1557,15 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
       {organizing === 'properties' && editor && (
         <PropertiesDialog current={effectiveMeta} onClose={() => setOrganizing(null)}
           onApply={(m) => addEdits([{ id: newId(), type: 'metadata', meta: { title: m.title, author: m.author, subject: m.subject, keywords: m.keywords.split(/[,;]/).map((k) => k.trim()).filter(Boolean) } }])} />
+      )}
+      {organizing === 'ocr' && editor && (
+        <OcrDialog pages={pages} loaded={loaded} current={current} onClose={() => setOrganizing(null)}
+          onDone={(results) => {
+            const ids = new Set(results.map((r) => r.pageId));
+            updateEdits((list) => [...list.filter((e) => !(e.type === 'text-layer' && ids.has(e.pageId))), ...results.map((r) => ({ id: newId(), type: 'text-layer' as const, pageId: r.pageId, words: r.words }))]);
+            const n = results.reduce((s, r) => s + r.words.length, 0);
+            setNotice({ kind: 'info', text: `Recognised ${n} word${n === 1 ? '' : 's'} on ${results.length} page${results.length === 1 ? '' : 's'}. Save the document to add the text; search finds it after saving.` });
+          }} />
       )}
       {organizing === 'labels' && editor && (
         <PageLabelsDialog pages={pages} current={pendingLabels} hasOwnLabels={loaded.some((l) => l.labels?.some((x, k) => x !== String(k + 1)))} onClose={() => setOrganizing(null)}

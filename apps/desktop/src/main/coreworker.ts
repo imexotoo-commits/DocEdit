@@ -5,6 +5,7 @@
  */
 import { applyEdits, arrangePages, decryptPdf, getInfo, imagesToPdf, inspectDocument, listFormFields, protectPdf, sanitizeDocument, textToPdf, verifySignatures, type DocEdit, type HiddenCategory } from '@docedit/core';
 import type { SaveSlot } from '../shared/api.js';
+import { ocrImage } from './ocr.js';
 
 /** Pages laid out as the editor shows them, with edits applied (the save and preview path). */
 async function layout(sources: Uint8Array[], slots: SaveSlot[], edits: DocEdit[] = [], font?: Uint8Array): Promise<Uint8Array> {
@@ -32,7 +33,7 @@ async function sanitizeChecked(pdf: Uint8Array, remove: HiddenCategory[]) {
   return { bytes, remaining, left: [...new Set(remaining.filter((i) => remove.includes(i.category)).map((i) => i.category))] };
 }
 
-export const OPS = { layout, sanitizeChecked, arrangePages, decryptPdf, protectPdf, getInfo, inspectDocument, listFormFields, verifySignatures, imagesToPdf, textToPdf };
+export const OPS = { layout, sanitizeChecked, arrangePages, decryptPdf, protectPdf, getInfo, inspectDocument, listFormFields, verifySignatures, imagesToPdf, textToPdf, ocrImage };
 export type CoreOps = typeof OPS;
 
 type Job = { id: number; op: string; args: unknown[] };

@@ -97,6 +97,7 @@ export const core: { [K in keyof CoreOps]: (...args: Parameters<CoreOps[K]>) => 
   verifySignatures: (...a) => run('verifySignatures', ...a),
   imagesToPdf: (...a) => run('imagesToPdf', ...a),
   textToPdf: (...a) => run('textToPdf', ...a),
+  ocrImage: (...a) => run('ocrImage', ...a),
 };
 
 export function stopCoreWorker() { const c = child; child = null; c?.kill(); }

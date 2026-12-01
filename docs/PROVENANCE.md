@@ -32,3 +32,6 @@ One line per external source relied on. Keep it honest and short. Format: `date 
 2026-11-12 | Claude | PKI.js / asn1js APIs (SignedData, Certificate, CryptoEngine) and node-forge PKCS#12 API | package READMEs and type definitions | BSD-3-Clause
 2026-11-12 | Claude | OpenSSL `cms -verify` used only as an independent check in tests (not shipped) | OpenSSL CLI docs | Apache-2.0 tool, not a dependency
 2026-11-12 | owner | App icon (oak leaf and quill with pen nib) | artwork supplied by the project owner, scaled to 1024 px for apps/desktop/build/icon.png | owner-provided
+2026-11-30 | Claude | OCR: calling the Tesseract engine (TessBaseAPI Init, SetVariable, SetImageFile, Recognize, GetTSVText) and the TSV column layout, learned from tesseract.js's worker script and the engine's exported API; the app drives the engine directly in its own code | tesseract.js 7.0.0 source, tesseract.js-core 7.0.0 | Apache-2.0
+2026-11-30 | Claude | Invisible text layer (text rendering mode 3, horizontal scaling Tz, text matrix) | ISO 32000-2 §9.3 and §9.4 | public standard
+2026-11-30 | Claude | XFDF form data export/import | ISO 19444-1 (XFDF) | public standard

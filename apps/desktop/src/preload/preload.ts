@@ -68,6 +68,7 @@ const api: DocEditApi = {
   trustCertificate: (der, trust) => ipcRenderer.invoke('docedit:trust-cert', der, trust),
   readTextFile: (path) => ipcRenderer.invoke('docedit:read-text', path),
   listFormFields: (pdf) => ipcRenderer.invoke('docedit:list-fields', pdf),
+  ocrImage: (image, lang) => ipcRenderer.invoke('docedit:ocr-image', image, lang),
   readImage: (path) => ipcRenderer.invoke('docedit:read-image', path),
   signaturesList: () => ipcRenderer.invoke('docedit:signatures-list'),
   signaturesSave: (sig) => ipcRenderer.invoke('docedit:signatures-save', sig),
