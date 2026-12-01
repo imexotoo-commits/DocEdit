@@ -86,10 +86,14 @@ describe('certificate signatures', () => {
     const signed = await signPdf(await makePdf(['Cross-check']), createCmsSigner(me.key, [me.der]));
     const text = Buffer.from(signed).toString('latin1');
     const [, a1, b0, b1] = /\/ByteRange \[\s*(\d+) (\d+) (\d+) (\d+)/.exec(text)!.slice(1).map(Number) as [number, number, number, number];
-    const hex = text.slice(a1 + 1, b0 - 1).replace(/(00)+$/, '');
+    // the CMS is padded with zeros to fill /Contents; take exactly its DER length (trimming zeros could also cut a
+    // signature that happens to end in a zero byte)
+    const padded = Buffer.from(text.slice(a1 + 1, b0 - 1), 'hex');
+    const lenByte = padded[1]!;
+    const derLength = lenByte < 0x80 ? 2 + lenByte : 2 + (lenByte & 0x7f) + padded.subarray(2, 2 + (lenByte & 0x7f)).reduce((n, b) => n * 256 + b, 0);
     const dir = mkdtempSync(join(tmpdir(), 'docedit-sig-'));
     try {
-      writeFileSync(join(dir, 'sig.der'), Buffer.from(hex.length % 2 ? hex + '0' : hex, 'hex'));
+      writeFileSync(join(dir, 'sig.der'), padded.subarray(0, derLength));
       writeFileSync(join(dir, 'data.bin'), Buffer.concat([signed.subarray(0, a1), signed.subarray(b0, b0 + b1)]));
       const out = execFileSync(openssl!, ['cms', '-verify', '-binary', '-inform', 'DER', '-in', join(dir, 'sig.der'), '-content', join(dir, 'data.bin'), '-noverify', '-out', join(dir, 'out.bin')], { stdio: ['ignore', 'pipe', 'pipe'] }).toString();
       void out;

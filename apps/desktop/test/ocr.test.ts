@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { ocrDir, ocrImage, parseTsv } from '../src/main/ocr.js';
@@ -11,7 +11,10 @@ const require = createRequire(import.meta.url);
 function engineDir(): string {
   const dir = mkdtempSync(join(tmpdir(), 'oakq-ocr-'));
   const core = dirname(require.resolve('tesseract.js-core/package.json'));
-  for (const f of ['tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm']) copyFileSync(join(core, f), join(dir, f));
+  copyFileSync(join(core, 'tesseract-core-simd-lstm.js'), join(dir, 'tesseract-core-simd-lstm.cjs'));
+  copyFileSync(join(core, 'tesseract-core-simd-lstm.wasm'), join(dir, 'tesseract-core-simd-lstm.wasm'));
+  // as in the app: the folder belongs to a "type": "module" package, which is what broke a .js loader there
+  writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
   copyFileSync(join(dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int', 'eng.traineddata.gz'), join(dir, 'eng.traineddata.gz'));
   return dir;
 }

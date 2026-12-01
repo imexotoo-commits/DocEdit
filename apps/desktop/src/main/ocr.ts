@@ -32,7 +32,7 @@ let engine: Promise<{ api: TessApi; module: TessModule }> | null = null;
 
 function start(dir: string, lang: OcrLanguage) {
   return (async () => {
-    const js = join(dir, 'tesseract-core-simd-lstm.js');
+    const js = join(dir, 'tesseract-core-simd-lstm.cjs'); // CommonJS, whatever the package type
     if (!existsSync(js)) throw new Error('The text recognition engine is missing from this installation.');
     const factory = createRequire(js)(js) as (o: { locateFile(f: string): string }) => Promise<TessModule>;
     const module = await factory({ locateFile: (f) => join(dir, f) });

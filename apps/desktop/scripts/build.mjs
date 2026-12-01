@@ -2,7 +2,7 @@
 // Also writes dist/THIRD-PARTY-NOTICES.txt with the licence text of every package that ends up in the bundles.
 import { build as esbuild } from 'esbuild';
 import { build as vite } from 'vite';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,9 +28,11 @@ bundled.add(join(pdfjsDir, 'build', 'pdf.worker.min.mjs'));
 
 // Text recognition (OCR): the Tesseract engine as WebAssembly and the English model, next to the document worker.
 const ocrDir = join(root, 'dist/main/ocr');
+rmSync(ocrDir, { recursive: true, force: true }); // no files left from earlier builds
 mkdirSync(ocrDir, { recursive: true });
 const coreDir = dirname(require.resolve('tesseract.js-core/package.json'));
-for (const f of ['tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.wasm']) { cpSync(join(coreDir, f), join(ocrDir, f)); bundled.add(join(coreDir, f)); }
+// the engine's loader is CommonJS; as .cjs it stays CommonJS inside this "type": "module" package
+for (const [f, to] of [['tesseract-core-simd-lstm.js', 'tesseract-core-simd-lstm.cjs'], ['tesseract-core-simd-lstm.wasm', 'tesseract-core-simd-lstm.wasm']]) { cpSync(join(coreDir, f), join(ocrDir, to)); bundled.add(join(coreDir, f)); }
 const engData = join(dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int', 'eng.traineddata.gz');
 cpSync(engData, join(ocrDir, 'eng.traineddata.gz'));
 bundled.add(engData);
