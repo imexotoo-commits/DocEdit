@@ -50,8 +50,11 @@ export interface OutlineEntry { title: string; /** 0-based page index */ page: n
  */
 export interface AnnotationMatch { subtype: string; rect: [number, number, number, number] }
 
-/** A form field to add: a text box (one line or several), a tick box, or a drop-down list of choices. */
-export interface NewFieldSpec { kind: 'text' | 'checkbox' | 'dropdown'; name: string; options?: string[]; multiline?: boolean }
+/**
+ * A form field to add: a text box (one line or several), a tick box, a drop-down or list box of choices, or one radio
+ * button (`option` is its value; buttons that share a name form one group, where one can be chosen).
+ */
+export interface NewFieldSpec { kind: 'text' | 'checkbox' | 'dropdown' | 'list' | 'radio'; name: string; options?: string[]; multiline?: boolean; multiselect?: boolean; option?: string }
 
 /** A recognised word for a searchable text layer: its box in user space, and the direction its text runs (0, 90, 180, 270). */
 export interface OcrTextWord { text: string; rect: Rect; angle: 0 | 90 | 180 | 270 }
@@ -328,10 +331,22 @@ async function textLayer(page: PDFPage, words: OcrTextWord[], fonts: FontCache) 
 function addField(doc: PDFDocument, page: PDFPage, rect: Rect, f: NewFieldSpec): string {
   if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite) || rect.width < 4 || rect.height < 4) throw new DocEditError('A form field needs a box of at least 4 points.', 'BAD_FIELD');
   const form = doc.getForm();
-  const base = f.name.replace(/[.\u0000-\u001f]/g, '_').trim().slice(0, 100) || (f.kind === 'checkbox' ? 'Check' : f.kind === 'dropdown' ? 'Choice' : 'Text');
+  const base = f.name.replace(/[.\u0000-\u001f]/g, '_').trim().slice(0, 100) || (f.kind === 'checkbox' ? 'Check' : f.kind === 'radio' ? 'Option' : f.kind === 'text' ? 'Text' : 'Choice');
+  const place = { x: rect.x, y: rect.y, width: rect.width, height: rect.height, rotate: degrees(displayFrame(page).rotation) };
+  if (f.kind === 'radio') {
+    // a radio button joins the group of its name, which is made the first time
+    const value = (f.option ?? '').trim().slice(0, 100);
+    if (!value) throw new DocEditError('A radio button needs a value.', 'BAD_FIELD');
+    let group = form.getFieldMaybe(base);
+    let name = base;
+    if (group && !(group instanceof PDFRadioGroup)) { for (let n = 2; form.getFieldMaybe(name); n++) name = `${base} ${n}`; group = undefined; }
+    const radio = (group as PDFRadioGroup | undefined) ?? form.createRadioGroup(name);
+    if (radio.getOptions().includes(value)) throw new DocEditError(`The group “${name}” already has a button “${value}”.`, 'BAD_FIELD');
+    radio.addOptionToPage(value, page, place);
+    return name;
+  }
   let name = base;
   for (let n = 2; form.getFieldMaybe(name); n++) name = `${base} ${n}`;
-  const place = { x: rect.x, y: rect.y, width: rect.width, height: rect.height, rotate: degrees(displayFrame(page).rotation) };
   if (f.kind === 'text') {
     const t = form.createTextField(name);
     if (f.multiline) t.enableMultiline();
@@ -340,10 +355,17 @@ function addField(doc: PDFDocument, page: PDFPage, rect: Rect, f: NewFieldSpec):
     form.createCheckBox(name).addToPage(page, place);
   } else {
     const options = (f.options ?? []).map((o) => o.trim()).filter(Boolean).slice(0, 500);
-    if (!options.length) throw new DocEditError('A drop-down list needs at least one choice.', 'BAD_FIELD');
-    const d = form.createDropdown(name);
-    d.addOptions(options);
-    d.addToPage(page, place);
+    if (!options.length) throw new DocEditError('A list of choices needs at least one choice.', 'BAD_FIELD');
+    if (f.kind === 'list') {
+      const l = form.createOptionList(name);
+      l.addOptions(options);
+      if (f.multiselect) l.enableMultiselect();
+      l.addToPage(page, place);
+    } else {
+      const d = form.createDropdown(name);
+      d.addOptions(options);
+      d.addToPage(page, place);
+    }
   }
   return name;
 }

@@ -19,6 +19,19 @@ describe('adding form fields', () => {
     expect(Object.fromEntries((await listFormFields(filled)).map((f) => [f.name, f.value]))).toEqual({ 'Full name': 'Ada', Comments: 'line one\nline two', Agree: true, Size: ['M'] });
   });
 
+  it('groups radio buttons by name, and adds a list box where several choices can be picked', async () => {
+    const out = await applyEdits(await blank(), [
+      { type: 'add-field', page: 0, rect: { x: 20, y: 100, width: 14, height: 14 }, field: { kind: 'radio', name: 'Contact', option: 'Phone' } },
+      { type: 'add-field', page: 0, rect: { x: 60, y: 100, width: 14, height: 14 }, field: { kind: 'radio', name: 'Contact', option: 'Email' } },
+      { type: 'add-field', page: 0, rect: { x: 20, y: 20, width: 120, height: 60 }, field: { kind: 'list', name: 'Topics', options: ['Tax', 'Law', 'Art'], multiselect: true } },
+    ]);
+    const fields = await listFormFields(out);
+    expect(fields.map((f) => [f.name, f.kind, f.options])).toEqual([['Contact', 'radio', ['Phone', 'Email']], ['Topics', 'list', ['Tax', 'Law', 'Art']]]);
+    const filled = await fillFormFields(out, { Contact: 'Email', Topics: ['Tax', 'Art'] });
+    expect(Object.fromEntries((await listFormFields(filled)).map((f) => [f.name, f.value]))).toEqual({ Contact: 'Email', Topics: ['Tax', 'Art'] });
+    await expect(applyEdits(out, [{ type: 'add-field', page: 0, rect: { x: 100, y: 100, width: 14, height: 14 }, field: { kind: 'radio', name: 'Contact', option: 'Email' } }])).rejects.toBeInstanceOf(DocEditError);
+  });
+
   it('numbers a name that is already used, and works on a rotated page', async () => {
     const out = await applyEdits(await blank(90), [
       { type: 'add-field', page: 0, rect: { x: 20, y: 20, width: 100, height: 20 }, field: { kind: 'text', name: 'Name' } },

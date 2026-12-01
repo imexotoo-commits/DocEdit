@@ -3,19 +3,19 @@ import type { AnnotationSpec, MarkSpec } from '@docedit/core';
 import type { PendingEdit, Rect } from './edits.js';
 import { fromScreenPoint, fromScreenRect, toScreenPoint, toScreenRect } from './textGeometry.js';
 
-export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'stamp' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | 'field-text' | 'field-check' | 'field-choice' | MarkTool;
+export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'stamp' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | 'field-text' | 'field-check' | 'field-choice' | 'field-list' | 'field-radio' | MarkTool;
 
 /** Fill-and-sign marks: a click places one at a standard size, a drag sizes it (a line goes where it is dragged). */
 export type MarkTool = 'check' | 'cross' | 'dot' | 'box' | 'line';
 const MARK_TOOLS: Tool[] = ['check', 'cross', 'dot', 'box'];
 
 /** Tools that draw on the page with the pointer (the text-markup tools work on selected text instead). */
-export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'stamp', 'field-text', 'field-check', 'field-choice', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
+export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'stamp', 'field-text', 'field-check', 'field-choice', 'field-list', 'field-radio', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
 
 /** What the user drew, in the page's user space. */
 export type Drawn =
   | { tool: 'note'; at: { x: number; y: number } }
-  | { tool: 'freetext' | 'square' | 'circle' | 'stamp' | 'field-text' | 'field-check' | 'field-choice' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
+  | { tool: 'freetext' | 'square' | 'circle' | 'stamp' | 'field-text' | 'field-check' | 'field-choice' | 'field-list' | 'field-radio' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
   | { tool: 'line'; from: { x: number; y: number }; to: { x: number; y: number } }
   | { tool: 'ink' | 'pen'; path: Array<{ x: number; y: number }> };
 
@@ -136,7 +136,7 @@ export function EditLayer({ pageId, view, rotation, scale, width, height, edits,
           return (
             <g key={e.id} {...common}>
               <rect x={r.x} y={r.y} width={r.width} height={r.height} className="new-field" />
-              <text x={r.x + 3} y={r.y + Math.min(r.height - 3, 12)} className="new-field-name">{e.field.kind === 'checkbox' ? '☐' : e.field.kind === 'dropdown' ? '▾ ' : ''}{e.field.name}</text>
+              <text x={r.x + 3} y={r.y + Math.min(r.height - 3, 12)} className="new-field-name">{e.field.kind === 'checkbox' ? '☐' : e.field.kind === 'radio' ? '◯' : e.field.kind === 'dropdown' ? '▾ ' : e.field.kind === 'list' ? '☰ ' : ''}{e.field.kind === 'radio' ? `${e.field.name}: ${e.field.option}` : e.field.name}</text>
             </g>
           );
         }
