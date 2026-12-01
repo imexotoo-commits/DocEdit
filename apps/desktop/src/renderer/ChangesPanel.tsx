@@ -35,6 +35,8 @@ function describe(e: PendingEdit): { kind: string; text?: string } {
     case 'metadata': return { kind: 'Properties', text: Object.entries(e.meta).filter(([, v]) => v !== undefined).map(([k]) => k).join(', ') };
     case 'fill': return { kind: 'Form values', text: `${Object.keys(e.values).length} field${Object.keys(e.values).length === 1 ? '' : 's'}` };
     case 'watermark': return { kind: 'Watermark', text: e.text };
+    case 'image-watermark': return { kind: 'Image watermark', text: `${Math.round((e.scale ?? 0.5) * 100)}% of the page width` };
+    case 'page-labels': return { kind: 'Page labels', text: e.ranges.length ? `${e.ranges.length} range${e.ranges.length === 1 ? '' : 's'}` : 'removed' };
     case 'furniture': return { kind: 'Header/footer', text: e.items.map((i) => i.text).join(' · ') };
     case 'signature': return { kind: 'Visual signature', text: e.typedName };
     case 'link': return { kind: 'Link', text: 'url' in e.target ? e.target.url : 'to a page' };

@@ -242,6 +242,7 @@ function buildMenu() {
       submenu: [
         { label: 'Properties…', accelerator: 'CmdOrCtrl+Shift+P', click: send('properties') },
         { label: 'Headers, Footers and Watermark…', click: send('furniture') },
+        { label: 'Page Labels…', click: send('page-labels') },
         { label: 'Remove Hidden Information…', click: send('sanitize') },
         { label: 'Password Protection…', click: send('protect') },
         { label: 'Sign with Certificate…', click: send('cert-sign') },

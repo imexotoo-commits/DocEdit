@@ -340,6 +340,13 @@ body.prompt-window #root { height: auto; }
 .doc-tab-close:hover, .doc-tab-new:hover { background: var(--bar-hover); color: var(--bar-text); }
 .doc-tab-new { margin: 0 0 4px 4px; color: var(--bar-muted); flex: none; }
 
+/* page labels dialog */
+.labels-table { border-collapse: collapse; margin: 6px 0 10px; }
+.labels-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 2px 8px 4px 0; }
+.labels-table td { padding: 2px 8px 2px 0; }
+.labels-table input[type="number"] { width: 70px; }
+.labels-table input[type="text"] { width: 110px; }
+
 /* page layouts: each row holds one page, or two side by side */
 .viewer-row { display: flex; flex: none; align-items: flex-start; justify-content: center; }
 .layout-pick { margin-left: 6px; font: inherit; font-size: 12px; color: var(--bar-text); background: transparent; border: 1px solid var(--bar-hover); border-radius: 6px; padding: 2px 4px; }

@@ -10,7 +10,7 @@ import {
   PDFArray, PDFDocument, PDFFont, PDFHexString, PDFName, PDFNumber, PDFOperator, PDFPage, PDFRef, PDFString, StandardFonts,
   appendBezierCurve, beginText, closePath, degrees, endText, fill, lineTo, moveTo, popGraphicsState, pushGraphicsState,
   rgb, setFillingRgbColor, setFontAndSize, setGraphicsState, setLineWidth, setStrokingRgbColor, showText, stroke,
-  PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, LineCapStyle,
+  PDFTextField, PDFCheckBox, PDFRadioGroup, PDFDropdown, PDFOptionList, LineCapStyle, PDFDict, type PDFObject,
 } from '@cantoo/pdf-lib';
 import fontkit from '@cantoo/fontkit';
 import { loadDoc, saveDoc } from './document.js';
@@ -38,6 +38,11 @@ export type MarkSpec =
 
 export interface OutlineEntry { title: string; /** 0-based page index */ page: number; children?: OutlineEntry[] }
 
+/** How a range of pages is numbered: D 1 2 3, R I II III, r i ii iii, A A B C, a a b c, or none (prefix only). */
+export type PageLabelStyle = 'D' | 'R' | 'r' | 'A' | 'a' | null;
+/** A numbering range that starts at a page (0-based) and runs until the next range starts. */
+export interface PageLabelRange { start: number; style: PageLabelStyle; prefix?: string; /** the first number of the range, default 1 */ first?: number }
+
 export type DocEdit =
   | { type: 'metadata'; meta: Metadata }
   | { type: 'fill'; values: Record<string, string | boolean | string[]> }
@@ -50,6 +55,10 @@ export type DocEdit =
     /** text used for {date} */ date?: string;
   }
   | { type: 'image'; page: number; rect: Rect; image: ImageBytes; opacity?: number }
+  /** an image centred on each page as displayed: `scale` is its width as a fraction of the page width (default 0.5) */
+  | { type: 'image-watermark'; pages: number[]; image: ImageBytes; scale?: number; opacity?: number; angle?: number }
+  /** the page numbers viewers show (/PageLabels); an empty list removes them */
+  | { type: 'page-labels'; ranges: PageLabelRange[] }
   | { type: 'signature'; page: number; rect: Rect; image?: ImageBytes; typedName?: string; caption?: string }
   | { type: 'annotation'; page: number; annotation: AnnotationSpec; author?: string }
   | { type: 'outline'; entries: OutlineEntry[] }
@@ -74,6 +83,8 @@ export async function applyEdits(pdf: Pdf, edits: DocEdit[], opts: ApplyEditsOpt
       case 'watermark': for (const i of e.pages) await watermark(page(i), e, await fonts.get(e.text, true)); break;
       case 'furniture': await furniture(doc, e, page, fonts); break;
       case 'image': drawImageFitted(page(e.page), await embedImage(doc, e.image), e.rect, e.opacity ?? 1); break;
+      case 'image-watermark': { const img = await embedImage(doc, e.image); for (const i of e.pages) imageWatermark(page(i), img, e); break; }
+      case 'page-labels': writePageLabels(doc, e.ranges, n); break;
       case 'signature': await signature(doc, page(e.page), e, fonts); break;
       case 'annotation': await annotate(doc, page(e.page), e.annotation, e.author, fonts); break;
       case 'outline': writeOutline(doc, e.entries); break;
@@ -228,6 +239,57 @@ async function watermark(page: PDFPage, o: Extract<DocEdit, { type: 'watermark' 
   const X = f.width / 2 - (tw / 2) * Math.cos(rad) + (th / 2) * Math.sin(rad);
   const Y = f.height / 2 - (tw / 2) * Math.sin(rad) - (th / 2) * Math.cos(rad);
   drawDisplayedText(page, o.text, X, Y, size, font, o.color ?? [0.55, 0.55, 0.55], o.opacity ?? 0.3, angle);
+}
+
+/** An image centred on the page as displayed, turned with the page and by `angle`, at `scale` of the page width. */
+function imageWatermark(page: PDFPage, img: Awaited<ReturnType<PDFDocument['embedPng']>>, o: Extract<DocEdit, { type: 'image-watermark' }>) {
+  const f = displayFrame(page);
+  const scale = Math.min(1, Math.max(0.05, Number.isFinite(o.scale) ? o.scale! : 0.5));
+  let w = f.width * scale, h = (w * img.height) / img.width;
+  if (h > f.height * 0.95) { h = f.height * 0.95; w = (h * img.width) / img.height; } // tall images: fit the height
+  const rad = ((o.angle ?? 0) * Math.PI) / 180;
+  // the image's lower-left corner such that its centre is the page centre, before rotation
+  const X = f.width / 2 - ((w / 2) * Math.cos(rad) - (h / 2) * Math.sin(rad));
+  const Y = f.height / 2 - ((w / 2) * Math.sin(rad) + (h / 2) * Math.cos(rad));
+  const p = f.toUser(X, Y);
+  page.drawImage(img, { x: p.x, y: p.y, width: w, height: h, opacity: Math.min(1, Math.max(0.02, o.opacity ?? 0.3)), rotate: degrees(f.rotation + (o.angle ?? 0)) });
+}
+
+/** Writes /PageLabels: ranges sorted by first page, the first one starting at page 1 (it is added when missing). */
+export function writePageLabels(doc: PDFDocument, ranges: PageLabelRange[], pageCount: number) {
+  const ctx = doc.context;
+  if (!ranges.length) { doc.catalog.delete(PDFName.of('PageLabels')); return; }
+  const seen = new Set<number>();
+  const clean = ranges.map((r) => {
+    if (!Number.isInteger(r.start) || r.start < 0 || r.start >= pageCount) throw new PageRangeError(`A page label range starts at page ${r.start + 1}, outside 1-${pageCount}`);
+    if (seen.has(r.start)) throw new PageRangeError(`Two page label ranges start at page ${r.start + 1}`);
+    seen.add(r.start);
+    if (r.style !== null && !['D', 'R', 'r', 'A', 'a'].includes(r.style)) throw new DocEditError('Unknown page number style', 'BAD_LABELS');
+    const first = r.first ?? 1;
+    if (!Number.isInteger(first) || first < 1) throw new DocEditError('Page numbering must start at 1 or more', 'BAD_LABELS');
+    return { ...r, first, prefix: (r.prefix ?? '').slice(0, 64) };
+  }).sort((a, b) => a.start - b.start);
+  if (clean[0]!.start !== 0) clean.unshift({ start: 0, style: 'D', first: 1, prefix: '' });
+  const nums: PDFObject[] = [];
+  for (const r of clean) {
+    const d = ctx.obj({}) as PDFDict;
+    if (r.style) d.set(PDFName.of('S'), PDFName.of(r.style));
+    if (r.prefix) d.set(PDFName.of('P'), PDFHexString.fromText(r.prefix));
+    if (r.first !== 1) d.set(PDFName.of('St'), ctx.obj(r.first));
+    nums.push(ctx.obj(r.start), d);
+  }
+  doc.catalog.set(PDFName.of('PageLabels'), ctx.obj({ Nums: nums }));
+}
+
+/** The label a viewer shows for page `index` (0-based) under these ranges. */
+export function pageLabelFor(index: number, ranges: PageLabelRange[]): string {
+  const r = [...ranges].sort((a, b) => a.start - b.start).filter((x) => x.start <= index).pop();
+  if (!r) return String(index + 1);
+  const n = (r.first ?? 1) + index - r.start;
+  const roman = (v: number) => { const t: Array<[number, string]> = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']]; let s = ''; for (const [k, c] of t) while (v >= k) { s += c; v -= k; } return s; };
+  const letters = (v: number) => String.fromCharCode(65 + ((v - 1) % 26)).repeat(Math.floor((v - 1) / 26) + 1);
+  const body = r.style === 'D' ? String(n) : r.style === 'R' ? roman(n) : r.style === 'r' ? roman(n).toLowerCase() : r.style === 'A' ? letters(n) : r.style === 'a' ? letters(n).toLowerCase() : '';
+  return (r.prefix ?? '') + body;
 }
 
 export function formatBates(n: number, b: NonNullable<Extract<DocEdit, { type: 'furniture' }>['bates']>): string {

@@ -11,6 +11,6 @@ export { extractText, findText, type TextMatch, type FindOptions, type TextOptio
 export { findRedactionMarks, applyRedactions, verifyRedaction, pruneUnreachable, checkRedactionCoverage, type RedactionMark, type RedactOptions, type CoverageProblem } from './redact.js';
 export { createBlankPdf, imagesToPdf, textToPdf, detectImage, jpegOrientation, PAPER, UnsupportedImageError, type ImagesToPdfOptions, type TextToPdfOptions, type TextToPdfResult } from './create.js';
 export type { Rasterizer, RasterPage } from './render.js';
-export { applyEdits, displayFrame, formatBates, wrapText, type DocEdit, type AnnotationSpec, type MarkSpec, type OutlineEntry, type FurnitureText, type Corner, type ApplyEditsOptions } from './edit.js';
+export { applyEdits, displayFrame, formatBates, pageLabelFor, wrapText, type DocEdit, type AnnotationSpec, type MarkSpec, type OutlineEntry, type FurnitureText, type Corner, type ApplyEditsOptions, type PageLabelRange, type PageLabelStyle } from './edit.js';
 export { inspectDocument, sanitizeDocument, countRevisions, type HiddenCategory, type InspectionItem } from './sanitize.js';
 export { isEncrypted, decryptPdf, protectPdf, type ProtectOptions, type Permissions } from './security.js';

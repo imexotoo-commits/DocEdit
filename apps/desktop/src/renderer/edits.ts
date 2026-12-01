@@ -3,7 +3,7 @@
  * numbers only when saving, so they follow pages through reorders and vanish with deleted pages.
  * Everything here is plain JSON (images as base64) so it can go into undo history and crash recovery.
  */
-import type { AnnotationSpec, Corner, DocEdit, OutlineEntry, MarkSpec } from '@docedit/core';
+import type { AnnotationSpec, Corner, DocEdit, OutlineEntry, MarkSpec, PageLabelStyle } from '@docedit/core';
 import type { PageItem } from './model.js';
 
 export type PageScope = 'all' | string[];
@@ -13,6 +13,9 @@ export type PendingEdit =
   | { id: string; type: 'metadata'; meta: { title?: string; author?: string; subject?: string; keywords?: string[] } }
   | { id: string; type: 'fill'; values: Record<string, string | boolean | string[]> }
   | { id: string; type: 'watermark'; pages: PageScope; text: string; size?: number; opacity?: number; angle?: number; color?: [number, number, number] }
+  | { id: string; type: 'image-watermark'; pages: PageScope; image: Base64Image; scale?: number; opacity?: number; angle?: number }
+  /** page numbering ranges; each starts at a page (by id, so it follows that page) */
+  | { id: string; type: 'page-labels'; ranges: PageLabelSpec[] }
   | { id: string; type: 'furniture'; pages: PageScope; items: Array<{ position: Corner; text: string }>; size?: number; margin?: number; startPage?: number; bates?: { prefix?: string; start?: number; digits?: number; suffix?: string } }
   | { id: string; type: 'signature'; pageId: string; rect: Rect; image?: Base64Image; typedName?: string; caption?: string }
   | { id: string; type: 'annotation'; pageId: string; annotation: AnnotationSpec; author?: string }
@@ -23,6 +26,9 @@ export type PendingEdit =
   | { id: string; type: 'mark'; pageId: string; mark: MarkSpec };
 
 export interface Rect { x: number; y: number; width: number; height: number }
+
+/** A page numbering range in the editor: it starts at a page, by id. */
+export interface PageLabelSpec { startPageId: string; style: PageLabelStyle; prefix?: string; first?: number }
 
 /** A bookmark in the editor: points at a page id (null once that page is deleted). */
 export interface OutlineNode { id: string; title: string; pageId: string | null; children: OutlineNode[] }
@@ -53,6 +59,8 @@ export function resolveEdits(pages: PageItem[], edits: PendingEdit[], outline: O
       case 'fill': out.push({ type: 'fill', values: e.values }); break;
       case 'watermark': { const p = scope(e.pages); if (p.length) out.push({ type: 'watermark', pages: p, text: e.text, size: e.size, opacity: e.opacity, angle: e.angle, color: e.color }); break; }
       case 'furniture': { const p = scope(e.pages); if (p.length) out.push({ type: 'furniture', pages: p, items: e.items, size: e.size, margin: e.margin, startPage: e.startPage, bates: e.bates }); break; }
+      case 'image-watermark': { const p = scope(e.pages); if (p.length) out.push({ type: 'image-watermark', pages: p, image: { bytes: b64ToBytes(e.image.base64), format: e.image.format }, scale: e.scale, opacity: e.opacity, angle: e.angle }); break; }
+      case 'page-labels': out.push({ type: 'page-labels', ranges: resolveLabels(e.ranges, index) }); break;
       case 'signature': {
         const i = index.get(e.pageId);
         if (i !== undefined) out.push({ type: 'signature', page: i, rect: e.rect, typedName: e.typedName, caption: e.caption, image: e.image ? { bytes: b64ToBytes(e.image.base64), format: e.image.format } : undefined });
@@ -72,6 +80,11 @@ export function resolveEdits(pages: PageItem[], edits: PendingEdit[], outline: O
   }
   if (outline) out.push({ type: 'outline', entries: resolveOutline(outline, index) });
   return out;
+}
+
+/** Page label ranges at their pages' current positions; a range whose first page was deleted is dropped. */
+export function resolveLabels(ranges: PageLabelSpec[], index: Map<string, number>) {
+  return ranges.flatMap((r) => { const i = index.get(r.startPageId); return i === undefined ? [] : [{ start: i, style: r.style, prefix: r.prefix, first: r.first }]; });
 }
 
 /** Bookmarks whose page was deleted are dropped; their children move up a level. */

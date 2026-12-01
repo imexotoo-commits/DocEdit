@@ -1,7 +1,8 @@
+import { pageLabelFor } from '@docedit/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { MenuCommand, OpenedFile, RecentFile, RecoverySummary, SavedSignature } from '../shared/api.js';
 import { RecoveryDialog } from './RecoveryDialog.js';
-import { fillValues, resolveEdits, type OutlineNode, type PendingEdit, type Rect } from './edits.js';
+import { fillValues, resolveEdits, type OutlineNode, type PendingEdit, type Rect, resolveLabels } from './edits.js';
 import { loadOutlineNodes } from './Outline.js';
 import {
   commit, commitState, createEditor, dropAt, duplicate, insertAfter, isDirty, lastIndexOf, newId, nudge, pagesForSource,
@@ -13,7 +14,7 @@ import { loadSource, type LoadedSource } from './pdf.js';
 import { NewDocumentDialog, type NewKind } from './NewDocumentDialog.js';
 import { PrintDialog } from './PrintDialog.js';
 import { CropDialog, SplitDialog } from './OrganizeDialogs.js';
-import { FurnitureDialog, PropertiesDialog, type Meta } from './ContentDialogs.js';
+import { FurnitureDialog, PropertiesDialog, type Meta, PageLabelsDialog } from './ContentDialogs.js';
 import { ChangesPanel } from './ChangesPanel.js';
 import { BookmarksEditor } from './BookmarksEditor.js';
 import { FormsPanel, loadForm, type FormInfo } from './FormsPanel.js';
@@ -148,7 +149,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   const changeSettings = (patch: Partial<Settings>) => { setSettingsState((s) => ({ ...s, ...patch })); void window.docedit.setSettings(patch).then(setSettingsState); };
   const [printing, setPrinting] = useState(false);
   const [creating, setCreating] = useState<NewKind | null>(null);
-  const [organizing, setOrganizing] = useState<'crop' | 'split' | 'properties' | 'furniture' | 'sanitize' | 'protect' | 'cert-sign' | null>(null);
+  const [organizing, setOrganizing] = useState<'crop' | 'split' | 'properties' | 'furniture' | 'labels' | 'sanitize' | 'protect' | 'cert-sign' | null>(null);
   const [sigReports, setSigReports] = useState<SignatureReport[] | null>(null);
   const [fileMeta, setFileMeta] = useState<Meta>({ title: '', author: '', subject: '', keywords: '' });
   const confirm = useConfirm();
@@ -205,11 +206,20 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   }, [search.hits, search.active]);
 
   /** "3", or "3 (iii)" when the file labels that page differently. */
+  // page labels: the pending ones set in Page Labels…, otherwise the file's own
+  const pendingLabels = useMemo(() => {
+    const e = [...(editor?.history.present.edits ?? [])].reverse().find((x) => x.type === 'page-labels');
+    return e?.type === 'page-labels' ? e.ranges : null;
+  }, [editor]);
   const pageLabel = useCallback((i: number) => {
     const item = pages[i];
-    const label = item?.kind === 'page' ? loaded[item.source]?.labels?.[item.page] : undefined;
+    let label: string | undefined;
+    if (pendingLabels) {
+      const ranges = resolveLabels(pendingLabels, new Map(pages.map((p, k) => [p.id, k])));
+      label = ranges.length ? pageLabelFor(i, ranges.some((r) => r.start === 0) ? ranges : [{ start: 0, style: 'D' }, ...ranges]) : undefined;
+    } else label = item?.kind === 'page' ? loaded[item.source]?.labels?.[item.page] : undefined;
     return label && label !== String(i + 1) ? `${i + 1} (${label})` : String(i + 1);
-  }, [pages, loaded]);
+  }, [pages, loaded, pendingLabels]);
 
   const onInfoRef = useRef(onInfo);
   onInfoRef.current = onInfo;
@@ -1098,6 +1108,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     'crop': () => setOrganizing('crop'),
     'split': () => setOrganizing('split'),
     'properties': () => setOrganizing('properties'),
+    'page-labels': () => setOrganizing('labels'),
     'furniture': () => setOrganizing('furniture'),
     'sanitize': () => setOrganizing('sanitize'),
     'protect': () => setOrganizing('protect'),
@@ -1280,6 +1291,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
             <div className="group">
               <ToolButton icon="info" label="Properties" title="Title, author, subject, keywords" onClick={() => setOrganizing('properties')} />
               <ToolButton icon="headerFooter" label="Header/Footer" title="Headers, footers, page numbers, Bates numbers, watermark" onClick={() => setOrganizing('furniture')} />
+              <ToolButton icon="info" label="Page labels" title="Page numbering shown in readers: i, ii, iii… then 1, 2, 3, prefixes" onClick={() => setOrganizing('labels')} />
             </div>
             <div className="group">
               <ToolButton icon="export" label="Export" title="Save as Word, text or images" onClick={() => setExporting(true)} />
@@ -1442,6 +1454,10 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
       {organizing === 'properties' && editor && (
         <PropertiesDialog current={effectiveMeta} onClose={() => setOrganizing(null)}
           onApply={(m) => addEdits([{ id: newId(), type: 'metadata', meta: { title: m.title, author: m.author, subject: m.subject, keywords: m.keywords.split(/[,;]/).map((k) => k.trim()).filter(Boolean) } }])} />
+      )}
+      {organizing === 'labels' && editor && (
+        <PageLabelsDialog pages={pages} current={pendingLabels} hasOwnLabels={loaded.some((l) => l.labels?.some((x, k) => x !== String(k + 1)))} onClose={() => setOrganizing(null)}
+          onApply={(ranges) => updateEdits((list) => [...list.filter((x) => x.type !== 'page-labels'), { id: newId(), type: 'page-labels', ranges }])} />
       )}
       {organizing === 'furniture' && editor && (
         <FurnitureDialog pages={pages} sources={editor.sources.map((s) => s.bytes)} selection={selection} onApply={addEdits} onClose={() => setOrganizing(null)} />
