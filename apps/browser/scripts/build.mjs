@@ -20,7 +20,8 @@ for (const input of Object.keys(bg.metafile.inputs)) bundled.add(join(root, inpu
 
 // pdf.js character maps and standard fonts next to the viewer page
 const pdfjsDir = dirname(require.resolve('pdfjs-dist/package.json'));
-for (const d of ['cmaps', 'standard_fonts']) cpSync(join(pdfjsDir, d), join(dist, 'pdfjs', d), { recursive: true });
+// not the QuickJS engine pdf.js carries for running scripts inside PDFs: the viewer never runs them
+for (const d of ['cmaps', 'standard_fonts', 'wasm', 'iccs']) cpSync(join(pdfjsDir, d), join(dist, 'pdfjs', d), { recursive: true, filter: (src) => !/quickjs/i.test(src) });
 bundled.add(join(pdfjsDir, 'build', 'pdf.worker.min.mjs'));
 
 const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));

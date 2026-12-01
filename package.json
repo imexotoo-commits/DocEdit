@@ -15,7 +15,10 @@
     "typecheck": "npm run build -w @docedit/core && tsc -p packages/cli/tsconfig.json --noEmit && tsc -p apps/desktop/tsconfig.json --noEmit && tsc -p apps/browser/tsconfig.json --noEmit",
     "test": "vitest run",
     "check": "npm run typecheck && npm run test",
-    "app": "npm run build -w @docedit/core && npm start -w @docedit/desktop"
+    "app": "npm run build -w @docedit/core && npm start -w @docedit/desktop",
+    "security:probe": "npm run build -w @docedit/core && npm run build -w @docedit/desktop && node apps/desktop/scripts/security-probe.mjs",
+    "fuzz": "npm run build -w @docedit/core && node packages/core/scripts/fuzz.mjs",
+    "e2e:forms": "npm run build -w @docedit/core && npm run build -w @docedit/desktop && node apps/desktop/scripts/forms-e2e.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

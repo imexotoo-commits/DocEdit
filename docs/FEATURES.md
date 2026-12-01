@@ -16,7 +16,7 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | Right-click menus | ✅ | P0 | Text boxes (cut, copy, paste, select all), page text (copy, highlight, underline, strike, mark for redaction), anywhere on a page (note, bookmark), page list (rotate, duplicate, blank page, save as PDF, bookmark, delete), pending changes (edit text, delete). |
 | Settings | ✅ | P0 | Theme (match Windows, light, dark), zoom and tool tab for newly opened documents, redaction into a copy or into the open document, crash recovery on or off. Saved in the profile folder. |
 | Continuous / single / two-page view | ⬜ | P1 | |
-| Tabs / recent files | ✅ | P1 | Several documents in one window as tabs (Ctrl+T new, Ctrl+Tab / Ctrl+Shift+Tab to switch, Ctrl+W or middle-click to close). Opening a file uses a new tab when the current one shows a document, and switches to the tab of a file that is already open, so nothing is replaced. One running copy: a PDF opened from Explorer joins the open window as a tab. Closing the window asks once and can save every unsaved tab. Recent files (last 10) under File › Open Recent, on the start screen and in the Windows jump list; a setting turns this off and clears the list. |
+| Tabs / recent files | ✅ | P1 | Several documents in one window as tabs (Ctrl+T new, Ctrl+Tab / Ctrl+Shift+Tab to switch, Ctrl+W or middle-click to close; Cmd+T and Cmd+W on a Mac). Opening a file uses a new tab when the current one shows a document, and switches to the tab of a file that is already open, so nothing is replaced. One running copy: a PDF opened from Explorer or Finder (Open With, double-click, the Dock icon) joins the open window as a tab. Closing the window asks once and can save every unsaved tab. Recent files (last 10) under File › Open Recent, on the start screen and in the Windows jump list or the Dock menu on a Mac; a setting turns this off and clears the list. |
 
 ## Organize pages
 | Merge several PDFs (with page selection) | ✅ | P0 | `mergePdfs` |
@@ -46,6 +46,8 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | Measure / callouts | ⬜ | P2 | |
 
 ## Forms
+| Type straight into form fields on the page | ✅ | P0 | With the Select tool every fillable field is a live control over the page: text (single and multi-line, with length limits), tick boxes, radio buttons, drop-downs and lists; Tab moves in reading order. It is the same pending fill as the Forms panel; one sitting in a field is one Undo step; saved into the file's own fields. Tested end to end in the desktop app (`apps/desktop/scripts/forms-e2e.mjs`); drawn correctly on iOS, where typing has not been tried by hand. XFA forms are not supported. |
+| Handwriting with a pen, finger or mouse | ✅ | P1 | Pen tool (Comment tab and Sign & Protect): fine black ink for writing and signing on any page, including forms that have no fields. Dots are kept and a second touch does not break a line. Each stroke is an ink annotation (Undo removes one stroke). Pressure-sensitive line width ⬜. |
 | Detect and fill form fields (text, checkbox, radio, dropdown, list) | ✅ | P0 | Form tab in reading order, values shown over the fields, kept editable when the page layout is unchanged; XFA reported as unsupported. |
 | Flatten form | ✅ | P0 | `flattenForm`; app: Save flattened copy. |
 | Create form fields (designer) | ⬜ | P1 | |
