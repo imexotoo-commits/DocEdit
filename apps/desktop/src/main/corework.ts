@@ -98,6 +98,8 @@ export const core: { [K in keyof CoreOps]: (...args: Parameters<CoreOps[K]>) => 
   imagesToPdf: (...a) => run('imagesToPdf', ...a),
   textToPdf: (...a) => run('textToPdf', ...a),
   ocrImage: (...a) => run('ocrImage', ...a),
+  listAttachments: (...a) => run('listAttachments', ...a),
+  readAttachment: (...a) => run('readAttachment', ...a),
 };
 
 export function stopCoreWorker() { const c = child; child = null; c?.kill(); }

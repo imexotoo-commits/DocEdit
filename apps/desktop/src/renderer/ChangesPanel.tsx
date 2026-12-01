@@ -70,6 +70,8 @@ function describe(e: PendingEdit): { kind: string; text?: string } {
     case 'metadata': return { kind: 'Properties', text: Object.entries(e.meta).filter(([, v]) => v !== undefined).map(([k]) => k).join(', ') };
     case 'fill': return { kind: 'Form values', text: `${Object.keys(e.values).length} field${Object.keys(e.values).length === 1 ? '' : 's'}` };
     case 'watermark': return { kind: 'Watermark', text: e.text };
+    case 'add-attachment': return { kind: 'Attach file', text: e.name };
+    case 'remove-attachment': return { kind: 'Remove attached file', text: e.name };
     case 'text-layer': return { kind: 'Searchable text (OCR)', text: `${e.words.length} word${e.words.length === 1 ? '' : 's'}: ${e.words.slice(0, 6).map((w) => w.text).join(' ')}${e.words.length > 6 ? '…' : ''}` };
     case 'remove-annotation': return { kind: `Delete ${e.label.toLowerCase()}` };
     case 'update-annotation': return { kind: `Change ${e.label.toLowerCase()}`, text: e.contents ?? (e.target && 'url' in e.target ? e.target.url : e.target ? 'to another page' : undefined) };

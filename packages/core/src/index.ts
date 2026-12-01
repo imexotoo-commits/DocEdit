@@ -7,6 +7,7 @@ export { addTextWatermark, addPageNumbers, placeImage, type WatermarkOptions, ty
 export { addVisualSignature, type VisualSignature } from './sign.js';
 export { signPdf, verifySignatures, createCmsSigner, type Signer, type CryptoSignOptions, type SignatureReport, type CertificateInfo, type VerifyOptions } from './signature.js';
 export { listFormFields, fillFormFields, flattenForm, type FieldInfo, type FieldKind } from './forms.js';
+export { listAttachments, readAttachment, type AttachmentInfo } from './attachments.js';
 export { exportFormData, parseFormData, matchFormData, detectFormDataFormat, type FormDataFormat, type FormValue } from './formdata.js';
 export { extractText, findText, type TextMatch, type FindOptions, type TextOptions } from './text.js';
 export { findRedactionMarks, applyRedactions, verifyRedaction, pruneUnreachable, checkRedactionCoverage, type RedactionMark, type RedactOptions, type CoverageProblem } from './redact.js';

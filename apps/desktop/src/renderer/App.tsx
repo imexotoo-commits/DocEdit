@@ -1,5 +1,6 @@
 import { toScreenRect } from './textGeometry.js';
 import { OcrDialog } from './OcrDialog.js';
+import { AttachmentsPanel, type AttachmentRow } from './AttachmentsPanel.js';
 import { exportFormData, matchFormData, pageLabelFor, parseFormData, type FieldInfo, type FormDataFormat } from '@docedit/core';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import type { MenuCommand, OpenedFile, RecentFile, RecoverySummary, SavedSignature } from '../shared/api.js';
@@ -51,7 +52,7 @@ import logo from './assets/logo.png';
 
 type Zoom = { mode: 'fit-width' | 'fit-page' | 'custom'; scale: number };
 type Notice = { kind: 'error' | 'info'; text: string } | null;
-type SidebarTab = 'pages' | 'outline' | 'search' | 'changes' | 'forms' | 'signatures';
+type SidebarTab = 'pages' | 'outline' | 'search' | 'changes' | 'forms' | 'signatures' | 'attachments';
 
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6];
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
@@ -930,6 +931,51 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     if (i >= 0) viewer.current?.scrollToRect(i, { x: Math.min(a.rect[0], a.rect[2]), y: Math.min(a.rect[1], a.rect[3]), width: Math.abs(a.rect[2] - a.rect[0]), height: Math.abs(a.rect[3] - a.rect[1]) });
   }
 
+  // ---------- attached files ----------
+  const [fileAttachments, setFileAttachments] = useState<Array<{ name: string; size: number | null; description: string }> | null>(null);
+  useEffect(() => {
+    let live = true;
+    setFileAttachments(null);
+    const first = editor?.sources[0]?.bytes;
+    if (!first) { setFileAttachments([]); return; }
+    void window.docedit.listAttachments(first).then((l) => { if (live) setFileAttachments(l); }, () => { if (live) setFileAttachments([]); });
+    return () => { live = false; };
+  }, [editor?.sources[0]?.bytes]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** the document's files as they will be saved: minus removals, plus additions (an addition replaces a file of its name) */
+  const attachmentRows = useMemo((): AttachmentRow[] => {
+    const adds = edits.filter((e) => e.type === 'add-attachment') as Array<Extract<PendingEdit, { type: 'add-attachment' }>>;
+    const removed = new Set(edits.filter((e) => e.type === 'remove-attachment').map((e) => (e as Extract<PendingEdit, { type: 'remove-attachment' }>).name));
+    const added = new Set(adds.map((a) => a.name));
+    return [
+      ...(fileAttachments ?? []).filter((a) => !removed.has(a.name) && !added.has(a.name)).map((a) => ({ ...a, pending: false })),
+      ...adds.map((a) => ({ name: a.name, size: a.size, description: a.description ?? '', pending: true })),
+    ].sort((a, b) => a.name.localeCompare(b.name));
+  }, [fileAttachments, edits]);
+  async function attachFile() {
+    try {
+      const picked = await window.docedit.pickFiles('any');
+      if (!picked?.[0]) return;
+      const bytes = await window.docedit.readAttachmentFile(picked[0].path);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      updateEdits((list) => [...list.filter((e) => !(e.type === 'add-attachment' && e.name === picked[0]!.name)), { id: newId(), type: 'add-attachment', name: picked[0]!.name, base64: btoa(bin), size: bytes.length }]);
+      setNotice({ kind: 'info', text: `${picked[0].name} will be attached when you save.` });
+    } catch (e) { setNotice({ kind: 'error', text: errText(e) }); }
+  }
+  async function saveAttachment(r: AttachmentRow) {
+    try {
+      const pending = edits.find((e) => e.type === 'add-attachment' && e.name === r.name) as Extract<PendingEdit, { type: 'add-attachment' }> | undefined;
+      const bytes = pending ? Uint8Array.from(atob(pending.base64), (c) => c.charCodeAt(0)) : await window.docedit.readAttachment(editor!.sources[0]!.bytes, r.name);
+      const res = await window.docedit.saveExport({ kind: 'any', files: [{ name: r.name, bytes }] });
+      if (res.ok) setNotice({ kind: 'info', text: `Saved ${r.name} to ${res.paths[0]}.` });
+      else if (!res.cancelled) setNotice({ kind: 'error', text: res.message });
+    } catch (e) { setNotice({ kind: 'error', text: errText(e) }); }
+  }
+  function removeAttachment(r: AttachmentRow) {
+    // an addition is simply dropped; a file of the document is removed when saving
+    updateEdits((list) => (r.pending ? list.filter((e) => !(e.type === 'add-attachment' && e.name === r.name)) : [...list, { id: newId(), type: 'remove-attachment', name: r.name }]));
+  }
+
   /** Exports the fields' current values, pending changes included. */
   async function exportData(format: FormDataFormat) {
     if (!editor) return;
@@ -1430,9 +1476,9 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
         <main className="workspace">
           <aside className="sidebar">
             <div className="tabs" role="tablist" aria-label="Sidebar">
-              {(['pages', 'outline', 'search', 'changes', ...(form?.fields.some((f) => !['signature', 'button', 'other'].includes(f.type)) ? ['forms' as const] : []), ...(hasSignatures ? ['signatures' as const] : [])] as const).map((t) => (
+              {(['pages', 'outline', 'search', 'changes', ...(form?.fields.some((f) => !['signature', 'button', 'other'].includes(f.type)) ? ['forms' as const] : []), ...(hasSignatures ? ['signatures' as const] : []), 'attachments'] as const).map((t) => (
                 <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => (t === 'search' ? openFind() : setTab(t))}>
-                  {t === 'pages' ? 'Pages' : t === 'outline' ? 'Bookmarks' : t === 'search' ? 'Search' : t === 'forms' ? 'Form' : t === 'signatures' ? 'Signatures' : `Changes${edits.length ? ` (${edits.length})` : ''}`}
+                  {t === 'pages' ? 'Pages' : t === 'outline' ? 'Bookmarks' : t === 'search' ? 'Search' : t === 'forms' ? 'Form' : t === 'signatures' ? 'Signatures' : t === 'attachments' ? `Files${attachmentRows.length ? ` (${attachmentRows.length})` : ''}` : `Changes${edits.length ? ` (${edits.length})` : ''}`}
                 </button>
               ))}
             </div>
@@ -1447,6 +1493,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
               onTrust={(r) => { const c = r.certificate; if (c) void window.docedit.trustCertificate(c.der, true).then((ok) => { if (ok) verifyNow.current(); }); }}
               onUntrust={(r) => { if (r.certificate) void window.docedit.trustCertificate(r.certificate.der, false).then(() => verifyNow.current()); }} />}
             {tab === 'forms' && <FormsPanel form={form} pending={pendingValues} onChange={setFieldValue} onReveal={(f) => revealField(f.name)} onSaveFlattened={() => void saveFlattened()} onExportData={(f) => void exportData(f)} onImportData={() => void importData()} />}
+            {tab === 'attachments' && <AttachmentsPanel rows={attachmentRows} loading={fileAttachments === null} onAdd={() => void attachFile()} onSave={(r) => void saveAttachment(r)} onRemove={removeAttachment} />}
             {tab === 'changes' && <ChangesPanel edits={edits} pages={pages} selected={selectedEdit} onSelect={revealEdit} onEditText={editText} onDelete={(e) => removeEdit(e.id)}
               existing={existingAnnots} onShowExisting={showExisting} onEditExisting={editExisting} onRemoveExisting={removeExisting} onReplyExisting={replyExisting} />}
             {tab === 'search' && <SearchPanel ref={searchInput} search={search} pageLabel={pageLabel} onGo={goHit} onMarkAll={markSearchHits} />}

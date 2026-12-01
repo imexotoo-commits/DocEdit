@@ -473,7 +473,7 @@ function registerIpc() {
   });
   ipcMain.handle('docedit:save-split', (e, req: SplitRequest) => saveSplit(BrowserWindow.fromWebContents(e.sender), req));
   ipcMain.handle('docedit:print', (e, req: PrintRequest) => printPages(BrowserWindow.fromWebContents(e.sender), req));
-  ipcMain.handle('docedit:pick-files', (e, kind: unknown) => pickFiles(BrowserWindow.fromWebContents(e.sender), kind === 'text' || kind === 'office' || kind === 'certificate' || kind === 'formdata' ? kind : 'images'));
+  ipcMain.handle('docedit:pick-files', (e, kind: unknown) => pickFiles(BrowserWindow.fromWebContents(e.sender), kind === 'text' || kind === 'office' || kind === 'certificate' || kind === 'formdata' || kind === 'any' ? kind : 'images'));
   ipcMain.handle('docedit:cert-sign', async (_e, req: { pdf: Uint8Array; p12Path: string; password: string; reason?: string; location?: string; page: number; rect?: { x: number; y: number; width: number; height: number } }) => {
     try {
       const signer = await signerFromPkcs12(await readApproved(String(req.p12Path), 1024 * 1024), String(req.password ?? ''));
@@ -501,6 +501,10 @@ function registerIpc() {
   onSafe('docedit:cancel-convert', (e) => cancelConversion(e.sender.id));
   ipcMain.handle('docedit:read-text', (_e, path: string) => readTextFile(String(path)));
   ipcMain.handle('docedit:list-fields', (_e, pdf: Uint8Array) => core.listFormFields(pdf));
+  // attached files: listed and read in the document worker; a file to attach must have been chosen in a dialog
+  ipcMain.handle('docedit:attachments-list', (_e, pdf: unknown) => { if (!(pdf instanceof Uint8Array)) throw new Error('No document'); return core.listAttachments(pdf); });
+  ipcMain.handle('docedit:attachment-read', (_e, pdf: unknown, name: unknown) => { if (!(pdf instanceof Uint8Array) || typeof name !== 'string') throw new Error('No such attachment'); return core.readAttachment(pdf, name); });
+  ipcMain.handle('docedit:attachment-file', (_e, path: unknown) => readApproved(String(path), 100 * 1024 * 1024));
   // text recognition of one page image, in the document worker; only an image and a known language get through
   ipcMain.handle('docedit:ocr-image', (_e, image: unknown, lang: unknown) => {
     if (!(image instanceof Uint8Array) || image.length > 200 * 1024 * 1024) throw new Error('That is not an image of a page.');

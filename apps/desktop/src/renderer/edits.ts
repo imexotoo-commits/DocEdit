@@ -14,6 +14,10 @@ export type PendingEdit =
   | { id: string; type: 'fill'; values: Record<string, string | boolean | string[]> }
   | { id: string; type: 'watermark'; pages: PageScope; text: string; size?: number; opacity?: number; angle?: number; color?: [number, number, number] }
   | { id: string; type: 'image-watermark'; pages: PageScope; image: Base64Image; scale?: number; opacity?: number; angle?: number }
+  /** a file to attach when saving (base64, so it can go into undo history) */
+  | { id: string; type: 'add-attachment'; name: string; base64: string; size: number; mimeType?: string; description?: string }
+  /** an attached file to remove when saving */
+  | { id: string; type: 'remove-attachment'; name: string }
   /** recognised text (OCR) of a scanned page, written as an invisible layer when saving */
   | { id: string; type: 'text-layer'; pageId: string; words: OcrTextWord[] }
   /** an annotation or link already in the file, to be removed when saving */
@@ -67,6 +71,8 @@ export function resolveEdits(pages: PageItem[], edits: PendingEdit[], outline: O
       case 'furniture': { const p = scope(e.pages); if (p.length) out.push({ type: 'furniture', pages: p, items: e.items, size: e.size, margin: e.margin, startPage: e.startPage, bates: e.bates }); break; }
       case 'image-watermark': { const p = scope(e.pages); if (p.length) out.push({ type: 'image-watermark', pages: p, image: { bytes: b64ToBytes(e.image.base64), format: e.image.format }, scale: e.scale, opacity: e.opacity, angle: e.angle }); break; }
       case 'page-labels': out.push({ type: 'page-labels', ranges: resolveLabels(e.ranges, index) }); break;
+      case 'add-attachment': out.push({ type: 'add-attachment', name: e.name, bytes: b64ToBytes(e.base64), mimeType: e.mimeType, description: e.description }); break;
+      case 'remove-attachment': out.push({ type: 'remove-attachment', name: e.name }); break;
       case 'text-layer': { const i = index.get(e.pageId); if (i !== undefined) out.push({ type: 'text-layer', page: i, words: e.words }); break; }
       case 'remove-annotation': { const i = index.get(e.pageId); if (i !== undefined) out.push({ type: 'remove-annotation', page: i, match: e.match }); break; }
       case 'update-annotation': {

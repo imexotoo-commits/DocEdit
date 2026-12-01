@@ -149,8 +149,18 @@ export async function arrangePages(sources: Pdf[], slots: PageSlot[]): Promise<P
   }
   relinkPages(out, sourceOf, outRefOf);
   rebuildForm(out, docs);
+  carryAttachments(out, docs[0]);
   pruneUnreachable(out);
   return saveDoc(out);
+}
+
+/** The first source's attached files (its /EmbeddedFiles name tree) come along into the rebuilt document. */
+function carryAttachments(out: PDFDocument, first: PDFDocument | undefined) {
+  const tree = first?.catalog.lookupMaybe(PDFName.of('Names'), PDFDict)?.get(PDFName.of('EmbeddedFiles'));
+  if (!first || !tree) return;
+  const copied = PDFObjectCopier.for(first.context, out.context).copy(tree);
+  const names = out.catalog.lookupMaybe(PDFName.of('Names'), PDFDict) ?? (() => { const d = out.context.obj({}) as PDFDict; out.catalog.set(PDFName.of('Names'), d); return d; })();
+  names.set(PDFName.of('EmbeddedFiles'), copied);
 }
 
 /**

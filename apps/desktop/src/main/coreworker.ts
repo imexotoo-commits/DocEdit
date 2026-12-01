@@ -3,7 +3,7 @@
  * or a file built to hang a PDF parser cannot freeze the app's windows. It has no access to the windows or to Electron's
  * APIs and runs only the operations listed below. The main process kills it when a job takes too long.
  */
-import { applyEdits, arrangePages, decryptPdf, getInfo, imagesToPdf, inspectDocument, listFormFields, protectPdf, sanitizeDocument, textToPdf, verifySignatures, type DocEdit, type HiddenCategory } from '@docedit/core';
+import { listAttachments, readAttachment, applyEdits, arrangePages, decryptPdf, getInfo, imagesToPdf, inspectDocument, listFormFields, protectPdf, sanitizeDocument, textToPdf, verifySignatures, type DocEdit, type HiddenCategory } from '@docedit/core';
 import type { SaveSlot } from '../shared/api.js';
 import { ocrImage } from './ocr.js';
 
@@ -33,7 +33,7 @@ async function sanitizeChecked(pdf: Uint8Array, remove: HiddenCategory[]) {
   return { bytes, remaining, left: [...new Set(remaining.filter((i) => remove.includes(i.category)).map((i) => i.category))] };
 }
 
-export const OPS = { layout, sanitizeChecked, arrangePages, decryptPdf, protectPdf, getInfo, inspectDocument, listFormFields, verifySignatures, imagesToPdf, textToPdf, ocrImage };
+export const OPS = { layout, sanitizeChecked, arrangePages, decryptPdf, protectPdf, getInfo, inspectDocument, listFormFields, verifySignatures, imagesToPdf, textToPdf, ocrImage, listAttachments, readAttachment };
 export type CoreOps = typeof OPS;
 
 type Job = { id: number; op: string; args: unknown[] };

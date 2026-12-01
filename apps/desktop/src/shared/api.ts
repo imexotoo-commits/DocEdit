@@ -120,7 +120,7 @@ export interface DocEditApi {
   /** Cut, copy, paste or select all in the focused page, like the keyboard shortcuts. */
   editCommand(cmd: 'cut' | 'copy' | 'paste' | 'selectAll'): void;
   /** Native picker for images or a text file; only picked paths can be read afterwards. */
-  pickFiles(kind: 'images' | 'text' | 'office' | 'certificate' | 'formdata'): Promise<PickedFile[] | null>;
+  pickFiles(kind: 'images' | 'text' | 'office' | 'certificate' | 'formdata' | 'any'): Promise<PickedFile[] | null>;
   /** Sign with a .p12/.pfx picked in this session; the password is used for this call only. Returns the signed bytes. */
   certSign(req: { pdf: Uint8Array; p12Path: string; password: string; reason?: string; location?: string; page: number; rect?: { x: number; y: number; width: number; height: number } }): Promise<{ ok: true; bytes: Uint8Array; signer: string } | { ok: false; message: string }>;
   /** Verify certificate signatures against the certificates the user trusts. */
@@ -135,6 +135,12 @@ export interface DocEditApi {
   readTextFile(path: string): Promise<string>;
   /** Form fields as the core library sees them (names, kinds, values, choices). */
   listFormFields(pdf: Uint8Array): Promise<Array<{ name: string; kind: string; value: string | boolean | string[] | null; options?: string[]; readOnly: boolean }>>;
+  /** Files attached to a PDF (name, size, description, type). */
+  listAttachments(pdf: Uint8Array): Promise<Array<{ name: string; size: number | null; description: string; mimeType: string; modified: Date | null }>>;
+  /** The bytes of one attached file. */
+  readAttachment(pdf: Uint8Array, name: string): Promise<Uint8Array>;
+  /** The bytes of a file chosen with pickFiles('any'), to attach. */
+  readAttachmentFile(path: string): Promise<Uint8Array>;
   /** Recognises the words of a page image (PNG or JPEG, about 300 dpi), in the document worker. */
   ocrImage(image: Uint8Array, lang?: 'eng'): Promise<Array<{ text: string; left: number; top: number; width: number; height: number; conf: number; line: string }>>;
   /** A picked JPEG/PNG as base64 (for signatures and stamps). */
@@ -175,7 +181,7 @@ export interface DocEditApi {
   /** Remove the temporary scan images. */
   scanClear(): Promise<void>;
   /** Save exported files (Word, text, images): one file through the Save dialog, several into a chosen folder. */
-  saveExport(req: { files: Array<{ name: string; bytes: Uint8Array }>; kind: 'docx' | 'txt' | 'png' | 'jpg' | 'json' | 'csv' | 'xfdf' }): Promise<{ ok: true; paths: string[] } | { ok: false; cancelled: true } | { ok: false; cancelled: false; message: string }>;
+  saveExport(req: { files: Array<{ name: string; bytes: Uint8Array }>; kind: 'docx' | 'txt' | 'png' | 'jpg' | 'json' | 'csv' | 'xfdf' | 'any' }): Promise<{ ok: true; paths: string[] } | { ok: false; cancelled: true } | { ok: false; cancelled: false; message: string }>;
   setSettings(patch: Partial<Settings>): Promise<Settings>;
   /** Settings changed (in this or another window). Returns an unsubscribe function. */
   onSettings(handler: (s: Settings) => void): () => void;

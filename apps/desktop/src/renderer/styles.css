@@ -345,6 +345,8 @@ body.prompt-window #root { height: auto; }
 .changes-head { margin: 10px 10px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .changes-existing { border-top: 1px solid var(--border); margin-top: 8px; }
 
+.attachments-note { margin: 10px; }
+
 /* page labels dialog */
 .labels-table { border-collapse: collapse; margin: 6px 0 10px; }
 .labels-table th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 2px 8px 4px 0; }

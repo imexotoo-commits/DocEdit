@@ -19,6 +19,7 @@ import { DocEditError, PageRangeError } from './errors.js';
 import { drawImageFitted, type ImageBytes } from './stamp.js';
 import type { Color, Metadata, Pdf, Rect } from './types.js';
 import { assertImageSize } from './guard.js';
+import { addAttachment, removeAttachment } from './attachments.js';
 
 export type Corner = 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right';
 
@@ -71,6 +72,10 @@ export type DocEdit =
   | { type: 'image'; page: number; rect: Rect; image: ImageBytes; opacity?: number }
   /** an image centred on each page as displayed: `scale` is its width as a fraction of the page width (default 0.5) */
   | { type: 'image-watermark'; pages: number[]; image: ImageBytes; scale?: number; opacity?: number; angle?: number }
+  /** attach a file to the document (an attachment of the same name is replaced) */
+  | { type: 'add-attachment'; name: string; bytes: Uint8Array; description?: string; mimeType?: string }
+  /** remove an attached file by name */
+  | { type: 'remove-attachment'; name: string }
   /** an invisible text layer over a scanned page (from OCR), so its words can be searched, selected and copied */
   | { type: 'text-layer'; page: number; words: OcrTextWord[] }
   /** remove an annotation or link that is already in the file (with its pop-up note) */
@@ -106,6 +111,8 @@ export async function applyEdits(pdf: Pdf, edits: DocEdit[], opts: ApplyEditsOpt
       case 'image-watermark': { const img = await embedImage(doc, e.image); for (const i of e.pages) imageWatermark(page(i), img, e); break; }
       case 'page-labels': writePageLabels(doc, e.ranges, n); break;
       case 'text-layer': await textLayer(page(e.page), e.words, fonts); break;
+      case 'add-attachment': await addAttachment(doc, e); break;
+      case 'remove-attachment': removeAttachment(doc, e.name); break;
       case 'remove-annotation': removeAnnotation(doc, page(e.page), e.match); break;
       case 'update-annotation': updateAnnotation(doc, page(e.page), e, n); break;
       case 'signature': await signature(doc, page(e.page), e, fonts); break;
