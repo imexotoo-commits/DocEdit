@@ -3,21 +3,21 @@ import type { AnnotationSpec, MarkSpec } from '@docedit/core';
 import type { PendingEdit, Rect } from './edits.js';
 import { fromScreenPoint, fromScreenRect, toScreenPoint, toScreenRect } from './textGeometry.js';
 
-export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'ink' | 'link' | 'signature' | 'initials' | 'redact' | MarkTool;
+export type Tool = 'select' | 'highlight' | 'underline' | 'strikeout' | 'note' | 'freetext' | 'square' | 'circle' | 'ink' | 'pen' | 'link' | 'signature' | 'initials' | 'redact' | MarkTool;
 
 /** Fill-and-sign marks: a click places one at a standard size, a drag sizes it (a line goes where it is dragged). */
 export type MarkTool = 'check' | 'cross' | 'dot' | 'box' | 'line';
 const MARK_TOOLS: Tool[] = ['check', 'cross', 'dot', 'box'];
 
 /** Tools that draw on the page with the pointer (the text-markup tools work on selected text instead). */
-export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'ink', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
+export const DRAW_TOOLS: Tool[] = ['note', 'freetext', 'square', 'circle', 'ink', 'pen', 'link', 'signature', 'initials', 'redact', 'check', 'cross', 'dot', 'box', 'line'];
 
 /** What the user drew, in the page's user space. */
 export type Drawn =
   | { tool: 'note'; at: { x: number; y: number } }
   | { tool: 'freetext' | 'square' | 'circle' | 'link' | 'signature' | 'initials' | 'redact' | 'check' | 'cross' | 'dot' | 'box'; rect: Rect }
   | { tool: 'line'; from: { x: number; y: number }; to: { x: number; y: number } }
-  | { tool: 'ink'; path: Array<{ x: number; y: number }> };
+  | { tool: 'ink' | 'pen'; path: Array<{ x: number; y: number }> };
 
 interface Props {
   pageId: string;
@@ -52,20 +52,31 @@ export function EditLayer({ pageId, view, rotation, scale, width, height, edits,
   };
 
   function down(e: RPointerEvent) {
-    if (!drawing || e.button !== 0) return;
+    // one stroke at a time: a second finger or a resting palm does not break the line being written
+    if (!drawing || e.button !== 0 || !e.isPrimary || stroke) return;
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
     const p = local(e);
-    if (tool === 'ink') setStroke([p]);
+    if (tool === 'ink' || tool === 'pen') setStroke([p]);
     else setDrag({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
   }
   function move(e: RPointerEvent) {
-    if (stroke) { const p = local(e); setStroke((s) => (s ? [...s, p] : s)); }
+    if (stroke) {
+      if (!e.isPrimary) return;
+      // every sample the pen made since the last frame, so quick handwriting stays smooth
+      const samples = e.nativeEvent.getCoalescedEvents?.() ?? [];
+      const b = svg.current!.getBoundingClientRect();
+      const points = (samples.length ? samples : [e.nativeEvent]).map((s) => ({ x: Math.max(0, Math.min(width, s.clientX - b.left)), y: Math.max(0, Math.min(height, s.clientY - b.top)) }));
+      setStroke((s) => (s ? [...s, ...points] : s));
+    }
     else if (drag) { const p = local(e); setDrag({ ...drag, x1: p.x, y1: p.y }); }
   }
   function up() {
     if (stroke) {
-      if (stroke.length > 1) onDrawn({ tool: 'ink', path: simplify(stroke).map((p) => fromScreenPoint(p.x, p.y, view, rotation, scale)) });
+      const writing = tool === 'pen';
+      // with the pen a single tap is a dot (over an i, or a full stop); with Draw a stray click makes nothing
+      const path = stroke.length > 1 ? stroke : writing && stroke.length === 1 ? [stroke[0]!, { x: stroke[0]!.x + 0.6, y: stroke[0]!.y + 0.6 }] : null;
+      if (path) onDrawn({ tool: writing ? 'pen' : 'ink', path: simplify(path, writing ? 0.7 : 1.5).map((p) => fromScreenPoint(p.x, p.y, view, rotation, scale)) });
       setStroke(null);
       return;
     }
@@ -100,6 +111,7 @@ export function EditLayer({ pageId, view, rotation, scale, width, height, edits,
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
+      onPointerCancel={up}
       data-page-id={pageId}
       aria-hidden={edits.length === 0 ? true : undefined}
     >
@@ -144,7 +156,7 @@ export function EditLayer({ pageId, view, rotation, scale, width, height, edits,
       {drag && tool !== 'note' && tool !== 'line' && (
         <rect className="rubber" x={Math.min(drag.x0, drag.x1)} y={Math.min(drag.y0, drag.y1)} width={Math.abs(drag.x1 - drag.x0)} height={Math.abs(drag.y1 - drag.y0)} rx={tool === 'circle' ? 999 : 0} />
       )}
-      {stroke && <polyline className="ink-live" points={stroke.map((p) => `${p.x},${p.y}`).join(' ')} />}
+      {stroke && <polyline className={tool === 'pen' ? 'ink-live pen' : 'ink-live'} points={stroke.map((p) => `${p.x},${p.y}`).join(' ')} />}
     </svg>
   );
 }
@@ -188,10 +200,10 @@ function drawMark(m: MarkSpec, S: (r: Rect) => Rect, P: (x: number, y: number) =
   ))}{hit}</>;
 }
 
-/** Drop points closer than 1.5 px to the previous one; keeps ink annotations small. */
-function simplify(pts: Array<{ x: number; y: number }>) {
+/** Drop points closer than `gap` px to the previous one; keeps ink annotations small. */
+function simplify(pts: Array<{ x: number; y: number }>, gap = 1.5) {
   const out = [pts[0]!];
-  for (const p of pts.slice(1)) { const q = out[out.length - 1]!; if (Math.hypot(p.x - q.x, p.y - q.y) >= 1.5) out.push(p); }
+  for (const p of pts.slice(1)) { const q = out[out.length - 1]!; if (Math.hypot(p.x - q.x, p.y - q.y) >= gap) out.push(p); }
   if (out.length === 1 && pts.length > 1) out.push(pts[pts.length - 1]!);
   return out;
 }

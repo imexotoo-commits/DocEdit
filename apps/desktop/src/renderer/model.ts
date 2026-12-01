@@ -37,6 +37,8 @@ export interface Editor {
   path: string | null;
   title: string;
   history: { past: DocState[]; present: DocState; future: DocState[] };
+  /** while changes carry the same key (one sitting of typing in a form field) they form a single undo step */
+  merging?: string;
   /** the state as last saved/opened, for the dirty check */
   saved: DocState;
   /** password protection to apply on save; kept in memory only (never in history or recovery) */
@@ -91,22 +93,24 @@ export function commit(ed: Editor, pages: PageItem[]): Editor {
 }
 
 /** Commit any change of the document state (pages, edits, bookmarks) as one undoable step. */
-export function commitState(ed: Editor, next: DocState): Editor {
+export function commitState(ed: Editor, next: DocState, merge?: string): Editor {
   const cur = ed.history.present;
   if (next.pages === cur.pages && next.edits === cur.edits && next.outline === cur.outline) return ed;
-  return { ...ed, history: { past: [...ed.history.past, cur], present: next, future: [] } };
+  // a further change with the same key replaces the present state, so undo steps over the whole run of changes at once
+  const sameRun = merge !== undefined && ed.merging === merge && ed.history.past.length > 0;
+  return { ...ed, merging: merge, history: { past: sameRun ? ed.history.past : [...ed.history.past, cur], present: next, future: [] } };
 }
 
 export function undo(ed: Editor): Editor {
   const prev = ed.history.past.at(-1);
   if (!prev) return ed;
-  return { ...ed, history: { past: ed.history.past.slice(0, -1), present: prev, future: [ed.history.present, ...ed.history.future] } };
+  return { ...ed, merging: undefined, history: { past: ed.history.past.slice(0, -1), present: prev, future: [ed.history.present, ...ed.history.future] } };
 }
 
 export function redo(ed: Editor): Editor {
   const [next, ...rest] = ed.history.future;
   if (!next) return ed;
-  return { ...ed, history: { past: [...ed.history.past, ed.history.present], present: next, future: rest } };
+  return { ...ed, merging: undefined, history: { past: [...ed.history.past, ed.history.present], present: next, future: rest } };
 }
 
 export const isDirty = (ed: Editor) => {

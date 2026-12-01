@@ -18,6 +18,7 @@
     "app": "npm run build -w @docedit/core && npm start -w @docedit/desktop",
     "security:probe": "npm run build -w @docedit/core && npm run build -w @docedit/desktop && node apps/desktop/scripts/security-probe.mjs",
     "fuzz": "npm run build -w @docedit/core && node packages/core/scripts/fuzz.mjs",
+    "e2e:forms": "npm run build -w @docedit/core && npm run build -w @docedit/desktop && node apps/desktop/scripts/forms-e2e.mjs",
     "ext:build": "npm run build:all -w @docedit/browser",
     "ext:lint": "npm run lint:firefox -w @docedit/browser",
     "ext:safari": "npm run safari -w @docedit/browser",

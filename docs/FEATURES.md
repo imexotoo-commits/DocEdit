@@ -46,6 +46,8 @@ Priority: P0 must-have for a first usable app, P1 next, P2 later.
 | Measure / callouts | ⬜ | P2 | |
 
 ## Forms
+| Type straight into form fields on the page | ✅ | P0 | With the Select tool every fillable field is a live control over the page: text (single and multi-line, with length limits), tick boxes, radio buttons, drop-downs and lists; Tab moves in reading order. It is the same pending fill as the Forms panel; one sitting in a field is one Undo step; saved into the file's own fields. Tested end to end in the desktop app (`apps/desktop/scripts/forms-e2e.mjs`); drawn correctly on iOS, where typing has not been tried by hand. XFA forms are not supported. |
+| Handwriting with a pen, finger or mouse | ✅ | P1 | Pen tool (Comment tab and Sign & Protect): fine black ink for writing and signing on any page, including forms that have no fields. Dots are kept and a second touch does not break a line. Each stroke is an ink annotation (Undo removes one stroke). Pressure-sensitive line width ⬜. |
 | Detect and fill form fields (text, checkbox, radio, dropdown, list) | ✅ | P0 | Form tab in reading order, values shown over the fields, kept editable when the page layout is unchanged; XFA reported as unsupported. |
 | Flatten form | ✅ | P0 | `flattenForm`; app: Save flattened copy. |
 | Create form fields (designer) | ⬜ | P1 | |

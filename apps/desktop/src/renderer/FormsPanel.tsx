@@ -1,51 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { PDFDocumentProxy } from './pdf.js';
+import { buildFields, collectWidgets, type FormField, type FormInfo } from './formModel.js';
 
-/** A form field as the panel needs it (from pdf.js field objects). */
-export interface FormField {
-  name: string;
-  type: 'text' | 'checkbox' | 'radiobutton' | 'combobox' | 'listbox' | 'signature' | 'button' | 'other';
-  value: string | boolean | string[];
-  options: Array<{ value: string; label: string }>;
-  readOnly: boolean;
-  multiline: boolean;
-  multiple: boolean;
-  /** first widget: page in the source document and rectangle in user space */
-  page: number;
-  rect: [number, number, number, number];
-  /** for checkboxes and radio buttons: the value meaning "on" per widget */
-  onValues: string[];
-}
-
-export interface FormInfo { fields: FormField[]; xfa: boolean }
-
-type RawWidget = { name?: string; type?: string; value?: unknown; editable?: boolean; readOnly?: boolean; multiline?: boolean; multipleSelection?: boolean; page?: number; rect?: number[]; exportValues?: string; items?: Array<{ exportValue: string; displayValue: string }> };
+export type { FormField, FormInfo } from './formModel.js';
 
 export async function loadForm(doc: PDFDocumentProxy, bytes: Uint8Array): Promise<FormInfo> {
-  const [objs, md, core] = await Promise.all([doc.getFieldObjects().catch(() => null), doc.getMetadata().catch(() => null), window.docedit.listFormFields(bytes).catch(() => [])]);
-  const byName = new Map(core.map((f) => [f.name, f]));
+  const [widgets, md, core] = await Promise.all([collectWidgets(doc), doc.getMetadata().catch(() => null), window.docedit.listFormFields(bytes).catch(() => [])]);
   const xfa = !!(md?.info as Record<string, unknown> | undefined)?.IsXFAPresent;
-  const fields: FormField[] = [];
-  for (const [name, widgets] of Object.entries((objs ?? {}) as Record<string, RawWidget[]>)) {
-    const w = widgets.find((x) => x.type) ?? widgets[0];
-    if (!w) continue;
-    const t = (['text', 'checkbox', 'radiobutton', 'combobox', 'listbox', 'signature', 'button'] as const).find((k) => k === w.type) ?? 'other';
-    const onValues = widgets.map((x) => x.exportValues).filter((v): v is string => typeof v === 'string');
-    let value: FormField['value'] = typeof w.value === 'string' ? w.value : Array.isArray(w.value) ? (w.value as string[]) : '';
-    if (t === 'checkbox') value = !!w.value && w.value !== 'Off';
-    // radio buttons: use the choice names the file defines (pdf.js reports internal button states)
-    const c = byName.get(name);
-    if (t === 'radiobutton' && c?.options?.length) { onValues.splice(0, onValues.length, ...c.options); value = typeof c.value === 'string' ? c.value : ''; }
-    fields.push({
-      name, type: t, value,
-      options: (w.items ?? []).map((i) => ({ value: i.exportValue, label: i.displayValue })),
-      readOnly: w.editable === false || !!w.readOnly, multiline: !!w.multiline, multiple: !!w.multipleSelection,
-      page: w.page ?? 0, rect: (w.rect as [number, number, number, number]) ?? [0, 0, 0, 0], onValues,
-    });
-  }
-  // reading order: by page, then top to bottom, then left to right
-  fields.sort((a, b) => a.page - b.page || b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
-  return { fields, xfa };
+  return { fields: buildFields(core, widgets), xfa };
 }
 
 interface Props {
@@ -109,7 +71,7 @@ function FieldInput({ field: f, value, onChange, onFocus }: { field: FormField; 
     <label className="field" data-field={f.name}>{label}
       {f.multiline
         ? <textarea rows={3} value={text} disabled={f.readOnly} onFocus={onFocus} onChange={(e) => setText(e.target.value)} onBlur={commit} />
-        : <input type="text" value={text} disabled={f.readOnly} onFocus={onFocus} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />}
+        : <input type="text" value={text} maxLength={f.maxLength || undefined} disabled={f.readOnly} onFocus={onFocus} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} />}
     </label>
   );
 }
