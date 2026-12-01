@@ -4,6 +4,20 @@ import { displaySize, type LoadedSource } from './pdf.js';
 import { PageCanvas, type PageLink } from './PageCanvas.js';
 import { toScreenRect, type Rect } from './textGeometry.js';
 
+/** How pages are laid out: one scrolling column, one page at a time, or side by side in pairs (optionally with the cover alone). */
+export type PageLayout = 'continuous' | 'single' | 'two' | 'two-cover';
+
+/** The rows of the layout: page indexes shown side by side. */
+export function layoutRows(count: number, layout: PageLayout): number[][] {
+  const all = Array.from({ length: count }, (_, i) => i);
+  if (layout === 'continuous' || layout === 'single') return all.map((i) => [i]);
+  const rows: number[][] = [];
+  let i = 0;
+  if (layout === 'two-cover' && count) { rows.push([0]); i = 1; }
+  for (; i < count; i += 2) rows.push(i + 1 < count ? [i, i + 1] : [i]);
+  return rows;
+}
+
 /** Highlights to draw per page id, in PDF user space of that page's source. */
 export type Highlights = Map<string, Array<{ rect: Rect; active: boolean }>>;
 
@@ -25,6 +39,10 @@ interface Props {
   onLink?(link: PageLink, fromPage: number): void;
   /** extra layer drawn over each page (pending edits, drawing tools), in full-page CSS pixels */
   overlay?(args: { item: PageItem; index: number; view: number[]; rotation: number; scale: number; width: number; height: number }): ReactNode;
+  /** page layout (default: one continuous column) */
+  layout?: PageLayout;
+  /** the current page, which single-page view shows */
+  current?: number;
 }
 
 /** Absolute rotation and visible box needed to place things on a page item. */
@@ -34,7 +52,7 @@ export function placement(item: PageItem, loaded: LoadedSource[]): { rotation: n
   return { rotation: ((g?.rotate ?? 0) + item.rotate) % 360, view: g?.view ?? [0, 0, 612, 792] };
 }
 
-const GAP = 16;
+export const GAP = 16;
 const PAD = 24;
 
 /** Displayed size at scale 1 of the visible part of a page (its crop, if any). */
@@ -61,18 +79,24 @@ export function clipFor(item: PageItem, loaded: LoadedSource[], scale: number) {
   return { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) };
 }
 
-export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ pages, loaded, scale, onCurrentPage, onResize, highlights, onLink, overlay }, ref) {
+export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ pages, loaded, scale, onCurrentPage, onResize, highlights, onLink, overlay, layout = 'continuous', current = 0 }, ref) {
+  const single = layout === 'single';
+  /** in single-page view a scroll request for another page first turns to it, then scrolls once it is drawn */
+  const pendingScroll = useRef<(() => void) | null>(null);
+  useEffect(() => { const f = pendingScroll.current; pendingScroll.current = null; if (f) requestAnimationFrame(f); });
   const scroller = useRef<HTMLDivElement>(null);
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const pageEls = useRef(new Map<string, HTMLDivElement>());
 
   useImperativeHandle(ref, () => ({
     scrollToPage(index) {
+      if (single) { onCurrentPage(Math.max(0, Math.min(pages.length - 1, index))); scroller.current?.scrollTo({ top: 0 }); return; }
       const item = pages[index];
       const el = item && pageEls.current.get(item.id);
       if (el && scroller.current) scroller.current.scrollTo({ top: el.offsetTop - PAD / 2 });
     },
     scrollToRect(index, rect) {
+      if (single && index !== current) { pendingScroll.current = () => this.scrollToRect(index, rect); onCurrentPage(index); return; }
       const item = pages[index];
       const el = item && pageEls.current.get(item.id);
       const sc = scroller.current;
@@ -90,16 +114,28 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ pages, l
       const el = scroller.current;
       return el ? { width: el.clientWidth - PAD * 2, height: el.clientHeight - PAD * 2 } : { width: 800, height: 600 };
     },
-  }), [pages, loaded, scale]);
+  }), [pages, loaded, scale, single, current, onCurrentPage]);
 
   const reportCurrent = useCallback(() => {
     const el = scroller.current;
-    if (!el) return;
+    if (!el || single) return; // single-page view: the current page is chosen, not scrolled to
     const probe = el.scrollTop + el.clientHeight * 0.35;
     let current = 0;
     pages.forEach((p, i) => { const pe = pageEls.current.get(p.id); if (pe && pe.offsetTop <= probe) current = i; });
     onCurrentPage(current);
-  }, [pages, onCurrentPage]);
+  }, [pages, onCurrentPage, single]);
+
+  // single-page view: Page Up/Down and the arrow keys (outside text fields) turn pages
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (!single || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable]')) return;
+    const el = scroller.current;
+    const atTop = !el || el.scrollTop <= 0, atBottom = !el || el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
+    const next = e.key === 'PageDown' || (e.key === 'ArrowRight') || (e.key === 'ArrowDown' && atBottom);
+    const prev = e.key === 'PageUp' || (e.key === 'ArrowLeft') || (e.key === 'ArrowUp' && atTop);
+    if (next && current < pages.length - 1) { e.preventDefault(); onCurrentPage(current + 1); el?.scrollTo({ top: 0 }); }
+    else if (prev && current > 0) { e.preventDefault(); onCurrentPage(current - 1); el?.scrollTo({ top: 0 }); }
+  };
+  const rows = single ? (pages[current] ? [[current]] : []) : layoutRows(pages.length, layout);
 
   useEffect(() => { reportCurrent(); }, [reportCurrent, scale]);
 
@@ -118,11 +154,15 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ pages, l
       className="viewer"
       ref={(el) => { scroller.current = el; setRoot(el); }}
       onScroll={reportCurrent}
+      onKeyDown={onKeyDown}
       tabIndex={0}
       aria-label="Document pages"
       style={{ padding: PAD, gap: GAP }}
     >
-      {pages.map((item, i) => {
+      {rows.map((row) => (
+      <div key={row.map((i) => pages[i]!.id).join('+')} className={row.length > 1 || layout.startsWith('two') ? 'viewer-row spread' : 'viewer-row'} style={{ gap: GAP }}>
+      {row.map((i) => {
+        const item = pages[i]!;
         const size = fullSize(item, loaded);
         const w = Math.round(size.width * scale), h = Math.round(size.height * scale);
         const src = item.kind === 'page' ? loaded[item.source] : undefined;
@@ -158,6 +198,8 @@ export const Viewer = forwardRef<ViewerHandle, Props>(function Viewer({ pages, l
           </div>
         );
       })}
+      </div>
+      ))}
     </div>
   );
 });

@@ -1,4 +1,4 @@
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFPage, PDFRef, PDFString, degrees, type PDFObject } from '@cantoo/pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFNumber, PDFObjectCopier, PDFPage, PDFRef, PDFString, degrees, type PDFObject } from '@cantoo/pdf-lib';
 import { pruneUnreachable } from './redact.js';
 import { loadDoc, saveDoc } from './document.js';
 import { PageRangeError } from './errors.js';
@@ -11,11 +11,14 @@ export interface MergeInput { pdf: Pdf; /** page selection, default all, e.g. "1
 export async function mergePdfs(inputs: MergeInput[]): Promise<Pdf> {
   if (inputs.length === 0) throw new PageRangeError('mergePdfs needs at least one input');
   const out = await PDFDocument.create();
+  const srcs: PDFDocument[] = [];
   for (const input of inputs) {
     const src = await loadDoc(input.pdf);
     const idx = input.pages ? parsePageRange(input.pages, src.getPageCount()) : src.getPageIndices();
     for (const p of await out.copyPages(src, idx)) out.addPage(p);
+    srcs.push(src);
   }
+  rebuildForm(out, srcs); // fields keep working; the same form twice gets numbered names
   return saveDoc(out);
 }
 
@@ -26,6 +29,7 @@ export async function selectPages(pdf: Pdf, spec: string): Promise<Pdf> {
   if (idx.length === 0) throw new PageRangeError('Selection is empty');
   const out = await PDFDocument.create();
   for (const p of await out.copyPages(src, idx)) out.addPage(p);
+  rebuildForm(out, [src]);
   return saveDoc(out);
 }
 export const extractPages = selectPages;
@@ -93,7 +97,8 @@ export type PageSlot =
  * Build a new document from an ordered list of page slots taken from one or more sources.
  * Covers reorder, duplicate, delete, rotate, insert blank and insert-from-file in a single pass,
  * which is what an editor's page list saves as. Metadata comes from the first source.
- * Not carried over: outlines/bookmarks and AcroForm fields (the copied page widgets stay visible).
+ * Form fields whose widgets are on the new pages are kept, with a rebuilt /AcroForm (see rebuildForm). Not carried over:
+ * outlines/bookmarks (the app writes them from its own bookmark list).
  */
 export async function arrangePages(sources: Pdf[], slots: PageSlot[]): Promise<Pdf> {
   if (slots.length === 0) throw new PageRangeError('A document needs at least one page');
@@ -143,8 +148,98 @@ export async function arrangePages(sources: Pdf[], slots: PageSlot[]): Promise<P
     if (!outRefOf.has(key)) outRefOf.set(key, page.ref);
   }
   relinkPages(out, sourceOf, outRefOf);
+  rebuildForm(out, docs);
   pruneUnreachable(out);
   return saveDoc(out);
+}
+
+/**
+ * After copying pages, their form widgets came along (with their parent fields), but the document has no form yet:
+ * rebuild /AcroForm from the fields whose widgets are on the new pages, so the fields still fill, flatten and read in
+ * other viewers. A field's /Kids keep only widgets that made it into the new document. Top-level fields whose names
+ * clash (a page used twice, or the same form in two sources) get " (2)", " (3)"… so every field keeps its own value.
+ * The form-wide defaults (/DA, /NeedAppearances, and the fonts in /DR) come from the sources' forms.
+ * Returns the renamed fields, as "old → new".
+ */
+export function rebuildForm(out: PDFDocument, sources: PDFDocument[]): string[] {
+  const ctx = out.context;
+  const widgetRefs = new Set<PDFRef>();
+  for (const page of out.getPages()) {
+    const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+    for (let i = 0; i < (annots?.size() ?? 0); i++) {
+      const ref = annots!.get(i);
+      const a = ctx.lookup(ref);
+      if (ref instanceof PDFRef && a instanceof PDFDict && a.get(PDFName.of('Subtype'))?.toString() === '/Widget') widgetRefs.add(ref);
+    }
+  }
+  if (!widgetRefs.size) return [];
+
+  // the top-level field of each widget (the widget itself when it has no parent)
+  const roots: PDFRef[] = [];
+  const seenRoots = new Set<PDFRef>();
+  for (const w of widgetRefs) {
+    let ref = w;
+    for (let depth = 0; depth < 32; depth++) {
+      const parent = (ctx.lookup(ref) as PDFDict).get(PDFName.of('Parent'));
+      if (!(parent instanceof PDFRef) || !(ctx.lookup(parent) instanceof PDFDict)) break;
+      ref = parent;
+    }
+    // a widget that is not part of a field (no /FT anywhere up its chain) is not a form field
+    if (!hasFieldType(ctx.lookup(ref) as PDFDict, ctx)) continue;
+    if (!seenRoots.has(ref)) { seenRoots.add(ref); roots.push(ref); }
+  }
+
+  // keep only the kids whose widgets are on the new pages
+  const prune = (ref: PDFRef, depth: number): boolean => {
+    const d = ctx.lookup(ref);
+    if (!(d instanceof PDFDict) || depth > 32) return false;
+    const kids = d.lookupMaybe(PDFName.of('Kids'), PDFArray);
+    if (!kids) return widgetRefs.has(ref);
+    const keep: PDFRef[] = [];
+    for (let i = 0; i < kids.size(); i++) { const k = kids.get(i); if (k instanceof PDFRef && prune(k, depth + 1)) keep.push(k); }
+    d.set(PDFName.of('Kids'), ctx.obj(keep));
+    return keep.length > 0 || widgetRefs.has(ref);
+  };
+  const fields = roots.filter((r) => prune(r, 0));
+
+  // one value per name: clashing top-level names are numbered
+  const renamed: string[] = [];
+  const taken = new Set<string>();
+  for (const r of fields) {
+    const d = ctx.lookup(r) as PDFDict;
+    const t = d.lookup(PDFName.of('T'));
+    const name = t instanceof PDFString || t instanceof PDFHexString ? t.decodeText() : '';
+    if (!name) continue;
+    let next = name;
+    for (let n = 2; taken.has(next); n++) next = `${name} (${n})`;
+    if (next !== name) { d.set(PDFName.of('T'), PDFHexString.fromText(next)); renamed.push(`${name} → ${next}`); }
+    taken.add(next);
+  }
+
+  // form-wide defaults: /DA and /NeedAppearances from the first source that has a form; fonts from every source
+  const acro = ctx.obj({ Fields: fields }) as PDFDict;
+  const fonts = ctx.obj({}) as PDFDict;
+  for (const src of sources) {
+    const form = src.catalog.lookupMaybe(PDFName.of('AcroForm'), PDFDict);
+    if (!form) continue;
+    const copier = PDFObjectCopier.for(src.context, ctx);
+    const da = form.get(PDFName.of('DA'));
+    if (da && !acro.has(PDFName.of('DA'))) acro.set(PDFName.of('DA'), copier.copy(da));
+    if (form.get(PDFName.of('NeedAppearances'))?.toString() === 'true') acro.set(PDFName.of('NeedAppearances'), ctx.obj(true));
+    const srcFonts = form.lookupMaybe(PDFName.of('DR'), PDFDict)?.lookupMaybe(PDFName.of('Font'), PDFDict);
+    for (const [k, v] of srcFonts?.entries() ?? []) if (!fonts.has(k)) fonts.set(k, copier.copy(v));
+  }
+  if (fonts.keys().length) acro.set(PDFName.of('DR'), ctx.obj({ Font: fonts }));
+  out.catalog.set(PDFName.of('AcroForm'), ctx.register(acro));
+  return renamed;
+}
+
+function hasFieldType(d: PDFDict, ctx: PDFDocument['context']): boolean {
+  // a field has /FT itself, or (for a parent holding only names) some descendant has it
+  if (d.has(PDFName.of('FT'))) return true;
+  const kids = d.lookupMaybe(PDFName.of('Kids'), PDFArray);
+  for (let i = 0; i < (kids?.size() ?? 0); i++) { const k = ctx.lookup(kids!.get(i)); if (k instanceof PDFDict && k !== d && hasFieldType(k, ctx)) return true; }
+  return false;
 }
 
 type LinkDest = PDFArray;

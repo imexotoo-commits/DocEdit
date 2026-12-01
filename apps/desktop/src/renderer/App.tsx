@@ -34,7 +34,7 @@ import type { SignatureReport } from '@docedit/core';
 import { PdfOpenError } from './pdf.js';
 import type { HiddenCategory, InspectionItem } from '@docedit/core';
 import { redact } from './redaction.js';
-import { itemSize, placement, Viewer, type Highlights, type ViewerHandle } from './Viewer.js';
+import { itemSize, placement, Viewer, type Highlights, type ViewerHandle, GAP, layoutRows, type PageLayout } from './Viewer.js';
 import { Icon, type IconName } from './icons.js';
 import { useConfirm } from './ConfirmCard.js';
 import { latestOnly } from './latest.js';
@@ -279,16 +279,25 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
   }
 
   // ---------- zoom ----------
+  // page layout of this tab: continuous, single page, or two pages side by side
+  const [layout, setLayout] = useState<PageLayout>('continuous');
   const computeFit = useCallback((mode: 'fit-width' | 'fit-page'): number => {
     const vp = viewer.current?.viewportSize();
     if (!vp || pages.length === 0) return 1;
+    // a row's width at scale 1, and the fixed gaps between its pages
+    const rows = layoutRows(pages.length, layout);
+    const rowSize = (row: number[]) => ({
+      width: row.reduce((w, i) => w + itemSize(pages[i]!, loaded).width, 0), gaps: (row.length - 1) * GAP,
+      height: Math.max(...row.map((i) => itemSize(pages[i]!, loaded).height)),
+    });
     if (mode === 'fit-width') {
-      const widest = Math.max(...pages.map((p) => itemSize(p, loaded).width));
-      return Math.max(0.1, vp.width / widest);
+      // the largest scale at which every row (its pages plus the gaps between them) fits the width
+      return Math.max(0.1, Math.min(...rows.map((r) => { const s = rowSize(r); return (vp.width - s.gaps) / s.width; })));
     }
-    const s = itemSize(pages[Math.min(current, pages.length - 1)]!, loaded);
-    return Math.max(0.1, Math.min(vp.width / s.width, vp.height / s.height));
-  }, [pages, loaded, current]);
+    const row = rows.find((r) => r.includes(Math.min(current, pages.length - 1))) ?? [0];
+    const s = rowSize(row);
+    return Math.max(0.1, Math.min((vp.width - s.gaps) / s.width, vp.height / s.height));
+  }, [pages, loaded, current, layout]);
 
   const refit = useCallback(() => {
     setZoom((z) => {
@@ -424,9 +433,6 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     if (!editor) return false;
     if (!saveAs && editor.path && !dirty) return true;
     const notes = loaded.map((l) => l.notes);
-    const lost = [
-      notes.some((n) => n.formFields) && 'fillable form fields (their current values stay on the page)',
-    ].filter(Boolean);
     const signed = notes.some((n) => n.signatures);
     const pendingMarks = editor.history.present.edits.filter((e) => e.type === 'redact').length;
     if (pendingMarks && !(await confirm({ title: 'Save without applying redactions?', kind: 'warning', confirm: { label: 'Save anyway' },
@@ -434,12 +440,10 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     const rebuilt = !isUnchangedLayout(pages, editor.sources);
     // any saved change rewrites the file, which breaks existing certificate signatures
     const breaksSignature = signed && (rebuilt || editor.history.present.edits.length > 0 || !!editor.protectionChanged);
-    if (((rebuilt && lost.length) || breaksSignature) && !warnedLossy.current) {
-      const msg = [
-        rebuilt && lost.length ? `Saving page changes does not keep ${lost.join(' or ')} yet.` : '',
-        breaksSignature ? 'This document has a digital signature. Saving your changes will make that signature invalid. To keep it, save the changes as a separate copy with Save As and leave this file as it is.' : '',
-      ].filter(Boolean).join('\n\n');
-      if (!(await confirm({ title: breaksSignature ? 'Saving will invalidate the signature' : 'Some content will not be kept', message: msg, kind: 'warning', confirm: { label: 'Save anyway', danger: breaksSignature } }))) return false;
+    // form fields and bookmarks now come through page changes; a certificate signature cannot
+    if (breaksSignature && !warnedLossy.current) {
+      const msg = 'This document has a digital signature. Saving your changes will make that signature invalid. To keep it, save the changes as a separate copy with Save As and leave this file as it is.';
+      if (!(await confirm({ title: 'Saving will invalidate the signature', message: msg, kind: 'warning', confirm: { label: 'Save anyway', danger: true } }))) return false;
       warnedLossy.current = true;
     }
     setBusy('Saving…');
@@ -1082,6 +1086,10 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
     'new-scan': () => setScanning(true),
     'fit-width': () => setZoom({ mode: 'fit-width', scale: computeFit('fit-width') }),
     'fit-page': () => setZoom({ mode: 'fit-page', scale: computeFit('fit-page') }),
+    'layout-continuous': () => setLayout('continuous'),
+    'layout-single': () => setLayout('single'),
+    'layout-two': () => setLayout('two'),
+    'layout-two-cover': () => setLayout('two-cover'),
     'rotate-left': () => edit((ps) => rotate(ps, selection, -90)),
     'rotate-right': () => edit((ps) => rotate(ps, selection, 90)),
     'delete-pages': deleteSelected,
@@ -1197,6 +1205,12 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
             <IconButton icon="plus" label="Zoom in" title="Zoom in (Ctrl+=)" onClick={() => stepZoom(1)} />
             <IconButton icon="fitWidth" label="Fit width" wide title="Fit width (Ctrl+1)" onClick={handlers['fit-width']} pressed={zoom.mode === 'fit-width'} />
             <IconButton icon="fitPage" label="Fit page" wide title="Fit page (Ctrl+2)" onClick={handlers['fit-page']} pressed={zoom.mode === 'fit-page'} />
+            <select className="layout-pick wide-only" value={layout} onChange={(e) => setLayout(e.target.value as PageLayout)} aria-label="Page view" title="Page view">
+              <option value="continuous">Continuous</option>
+              <option value="single">Single page</option>
+              <option value="two">Two pages</option>
+              <option value="two-cover">Two pages, cover alone</option>
+            </select>
           </div>
         )}
         <IconButton icon="settings" label="Settings" title="Settings (Ctrl+,)" onClick={() => setShowSettings(true)} />
@@ -1328,7 +1342,7 @@ export function App({ active, first, initialFile, initialNotice, register, onInf
               }}
             />}
           </aside>
-          <Viewer ref={viewer} pages={pages} loaded={loaded} scale={zoom.scale} onCurrentPage={setCurrent} onResize={refit} highlights={highlights} onLink={tool === 'select' ? onLink : undefined}
+          <Viewer ref={viewer} pages={pages} loaded={loaded} scale={zoom.scale} layout={layout} current={current} onCurrentPage={setCurrent} onResize={refit} highlights={highlights} onLink={tool === 'select' ? onLink : undefined}
             overlay={({ item, view, rotation, scale, width, height }) => (<>
               <EditLayer pageId={item.id} view={view} rotation={rotation} scale={scale} width={width} height={height}
                 edits={edits.filter((e) => 'pageId' in e && e.pageId === item.id)} tool={tool}

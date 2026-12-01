@@ -340,6 +340,11 @@ body.prompt-window #root { height: auto; }
 .doc-tab-close:hover, .doc-tab-new:hover { background: var(--bar-hover); color: var(--bar-text); }
 .doc-tab-new { margin: 0 0 4px 4px; color: var(--bar-muted); flex: none; }
 
+/* page layouts: each row holds one page, or two side by side */
+.viewer-row { display: flex; flex: none; align-items: flex-start; justify-content: center; }
+.layout-pick { margin-left: 6px; font: inherit; font-size: 12px; color: var(--bar-text); background: transparent; border: 1px solid var(--bar-hover); border-radius: 6px; padding: 2px 4px; }
+.layout-pick option { color: var(--text); background: var(--panel); }
+
 /* a newer release is available (opt-in update check) */
 .update-bar { display: flex; align-items: center; gap: 10px; flex: none; padding: 5px 10px 5px 14px; background: var(--gold); color: #2a1f05; font-size: 13px; }
 .update-bar span { flex: 1; min-width: 0; }

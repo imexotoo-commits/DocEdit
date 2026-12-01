@@ -81,7 +81,8 @@ export type MenuCommand =
   | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'fit-width' | 'fit-page'
   | 'rotate-left' | 'rotate-right' | 'delete-pages' | 'duplicate-pages' | 'insert-blank' | 'crop' | 'extract' | 'split'
   | 'properties' | 'furniture' | 'sanitize' | 'protect' | 'cert-sign'
-  | 'save-then-close-window' | 'settings' | 'export' | 'new-scan' | 'new-tab' | 'next-tab' | 'prev-tab';
+  | 'save-then-close-window' | 'settings' | 'export' | 'new-scan' | 'new-tab' | 'next-tab' | 'prev-tab'
+  | 'layout-continuous' | 'layout-single' | 'layout-two' | 'layout-two-cover';
 
 export interface DocEditApi {
   /** Shows the native open dialog. Resolves null when cancelled. */
